@@ -344,8 +344,10 @@ test("plan badges match mobile and merchant metadata does not load listings", as
     const result = await data.resolveShare("seller", merchantId);
     assert.equal(result.status, "ok");
     assert.equal(result.verifiedType, expected);
-    assert.equal(requests.length, 1);
-    assert.ok(!requests[0].includes("/posts"));
+    // Merchant detail + public reviews (best-effort); never the listings feed.
+    assert.equal(requests.length, 2);
+    assert.ok(requests.some((url) => url.includes("/review")));
+    assert.ok(requests.every((url) => !url.includes("/posts")));
   }
 });
 
@@ -362,4 +364,80 @@ test("video-only details keep real fees, duration and media without invented OG 
   assert.equal(result.price, "₦100,000 per session");
   assert.equal(result.fees.find((fee) => fee.label === "Agent fee").value, "₦0");
   assert.equal(result.fees.some((fee) => fee.label === "Caution fee"), false);
+});
+
+test("post share carries rating summary and public reviews", async () => {
+  const { data } = loadShareModules(async (url) => {
+    if (String(url).includes("/review")) {
+      return json({
+        reviews: [
+          { id: "r1", rating: 5, comment: "Exactly as pictured.", updatedAt: "2026-12-12T10:00:00Z", reviewer: { id: "u1", firstname: "Funke", lastname: "Adeyemi", username: "funke", profilePicture: image } },
+          { id: "r2", rating: 4, comment: null, updatedAt: "2026-12-10T10:00:00Z", reviewer: { id: "u2", firstname: null, lastname: null, username: "chidi_fan", profilePicture: null } },
+        ],
+        page: 1, total: 12,
+      });
+    }
+    return json({ ...product, ratingAvg: 4.8, ratingCount: 12 });
+  });
+  const result = await data.resolveShare("product", postId);
+  assert.equal(result.status, "ok");
+  assert.equal(result.ratingAvg, 4.8);
+  assert.equal(result.ratingCount, 12);
+  assert.equal(result.reviews.status, "ok");
+  assert.equal(result.reviews.count, 12);
+  assert.equal(result.reviews.average, 4.8);
+  assert.equal(result.reviews.reviews.length, 2);
+  assert.equal(result.reviews.reviews[0].reviewerName, "Funke Adeyemi");
+  assert.equal(result.reviews.reviews[0].avatarUrl, image);
+  assert.equal(result.reviews.reviews[1].reviewerName, "chidi_fan");
+  assert.equal(result.reviews.reviews[1].avatarUrl, null);
+});
+
+test("review fetch failure keeps the post share but marks reviews as error", async () => {
+  const { data } = loadShareModules(async (url) => {
+    if (String(url).includes("/review")) return json({}, 503);
+    return json({ ...product, ratingAvg: 4.8, ratingCount: 12 });
+  });
+  const result = await data.resolveShare("product", postId);
+  assert.equal(result.status, "ok");
+  assert.equal(result.ratingAvg, 4.8);
+  assert.equal(result.reviews.status, "error");
+});
+
+test("empty review pages stay an honest empty state, not an error", async () => {
+  const { data } = loadShareModules(async (url) => {
+    if (String(url).includes("/review")) return json({ reviews: [], page: 1, total: 0 });
+    return json(product);
+  });
+  const result = await data.resolveShare("product", postId);
+  assert.equal(result.status, "ok");
+  assert.equal(result.ratingAvg, null);
+  assert.equal(result.reviews.status, "ok");
+  assert.equal(result.reviews.average, null);
+  assert.equal(result.reviews.count, 0);
+  assert.equal(result.reviews.reviews.length, 0);
+});
+
+test("merchant share carries rating count and public reviews", async () => {
+  const { data } = loadShareModules(async (url) => {
+    const u = String(url);
+    if (u.includes("/review")) {
+      return json({
+        reviews: [{ reviewerId: "u1", reviewer: "Funke Adeyemi", reviewerPfp: null, rating: 5, comment: "Great seller", modifiedLast: "2026-12-12T10:00:00Z" }],
+        merchant: { id: merchantId, name: "Merchant Seller", profilePicture: null, rating: 4.8, ratingCount: 12 },
+        page: 1, count: 1, total: 1,
+      });
+    }
+    return json({ username: "merchant", firstname: "Merchant", lastname: "Seller", planName: "GOLD", postCount: 3, dealsCount: 2, followersCount: 5, followingCount: 1, rating: 4.8, ratingCount: 12, category: "Phones" });
+  });
+  const result = await data.resolveShare("seller", merchantId);
+  assert.equal(result.status, "ok");
+  assert.equal(result.ratingAvg, 4.8);
+  assert.equal(result.ratingCount, 12);
+  assert.equal(result.facts.find((fact) => fact.label === "Rating").value, "4.8 (12 reviews)");
+  assert.equal(result.reviews.status, "ok");
+  assert.equal(result.reviews.count, 1);
+  assert.equal(result.reviews.average, 4.8);
+  assert.equal(result.reviews.reviews[0].reviewerName, "Funke Adeyemi");
+  assert.equal(result.reviews.reviews[0].comment, "Great seller");
 });

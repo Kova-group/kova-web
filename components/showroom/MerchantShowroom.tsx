@@ -8,6 +8,7 @@ import { AppHandoff } from "./AppHandoff";
 import { Icon } from "./Icons";
 import { ListingImage } from "./ListingImage";
 import { MerchantListings } from "./MerchantListings";
+import { RatingSummary, ReviewsSection } from "./ReviewsSection";
 import { ShowroomShell } from "./ShowroomShell";
 import { ListingsSkeleton } from "./LoadingSkeletons";
 import styles from "./Showroom.module.css";
@@ -30,6 +31,9 @@ export function MerchantShowroom({ merchant, query, basePath }: { merchant: Reso
         </div>
         <h1 id="showroom-name" className={styles.profileName}>{displayName}</h1>
         <p className={styles.profileCategory}>{merchant.category || merchant.eyebrow}</p>
+        {merchant.ratingCount !== null && merchant.ratingCount > 0 && merchant.ratingAvg !== null ? (
+          <RatingSummary average={merchant.ratingAvg} count={merchant.ratingCount} theme="showroom" />
+        ) : null}
       </section>
 
       <section className={styles.catalogue} aria-label="Showroom listings">
@@ -37,6 +41,7 @@ export function MerchantShowroom({ merchant, query, basePath }: { merchant: Reso
           <MerchantListings merchant={merchant} query={query} basePath={basePath} />
         </Suspense>
       </section>
+      <ReviewsSection reviews={merchant.reviews} appUrl={merchant.appUrl} kindLabel="merchant" theme="showroom" />
       <div className={styles.handoffWrap}><AppHandoff appUrl={merchant.appUrl} /></div>
     </ShowroomShell>
   );

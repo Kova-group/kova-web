@@ -301,3 +301,25 @@ video.heroMedia { background: var(--ink-strong); }
   .pageSearchForm { transition: none; }
   .skeleton::after { animation: none; display: none; }
 }
+
+/* Public reviews (read-only; submissions happen in the mobile app) */
+.ratingSummary { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--muted); font-size: 0.9rem; line-height: 1.4; }
+.ratingSummary strong { color: var(--ink-strong); }
+.reviewsSection { margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--line); }
+.reviewsSection h2 { font-size: 0.85rem; font-weight: 750; line-height: 1.4; margin-bottom: 12px; }
+.reviewsSummary { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; color: var(--muted); font-size: 0.92rem; line-height: 1.4; }
+.reviewsSummary strong { color: var(--ink-strong); }
+.reviewsList { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.reviewItem { display: flex; gap: 12px; }
+.reviewAvatar { width: 38px; height: 38px; border-radius: 999px; object-fit: cover; flex-shrink: 0; border: 1px solid var(--line); }
+.reviewInitials { width: 38px; height: 38px; border-radius: 999px; flex-shrink: 0; border: 1px solid var(--line); background: var(--paper-deep); color: var(--forest); display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 750; }
+.reviewBody { min-width: 0; }
+.reviewHead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.reviewName { font-size: 0.88rem; font-weight: 750; color: var(--ink-strong); }
+.reviewDate { font-size: 0.75rem; color: var(--muted); }
+.reviewComment { margin: 4px 0 0; font-size: 0.88rem; line-height: 1.5; color: var(--ink-soft); overflow-wrap: anywhere; white-space: pre-wrap; }
+.reviewsEmpty { color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
+.reviewsFooter { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 16px; }
+.reviewsFooter a { color: var(--forest-soft); font-weight: 700; font-size: 0.85rem; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+.reviewsFooter a:hover { text-decoration: underline; }
+.reviewsFooter a:focus-visible { outline: 2px solid var(--brand-dark); outline-offset: 2px; border-radius: 4px; }

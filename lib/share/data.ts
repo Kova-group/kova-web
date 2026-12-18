@@ -86,6 +86,9 @@ export type ResolvedPostShare = ResolvedBase & {
   amenities: string[];
   fees: ShareFact[];
   rentForTwo: string | null;
+  ratingAvg: number | null;
+  ratingCount: number | null;
+  reviews: ShareReviewsResult;
 };
 
 export type ListingMedia = { url: string; type: "image" | "video" };
@@ -108,6 +111,21 @@ export type MerchantPostsResult =
   | { status: "ok"; posts: MerchantPost[]; page: number; hasNext: boolean }
   | { status: "error" };
 
+export type ShareReview = {
+  reviewerName: string;
+  avatarUrl: string | null;
+  rating: number;
+  comment: string | null;
+  dateLabel: string | null;
+};
+
+/** Public reviews are best-effort enrichment: a failed fetch must never
+ *  take down the post/merchant share itself, and must never be rendered
+ *  as an empty review list. */
+export type ShareReviewsResult =
+  | { status: "ok"; average: number | null; count: number; reviews: ShareReview[] }
+  | { status: "error" };
+
 export type MerchantVerifiedType = "gold" | "blue";
 
 export type ResolvedMerchantShare = ResolvedBase & {
@@ -117,6 +135,9 @@ export type ResolvedMerchantShare = ResolvedBase & {
   /** Matches the app: GOLD/ELITE gold, STANDARD blue, otherwise no badge. */
   verifiedType: MerchantVerifiedType | null;
   category: string | null;
+  ratingAvg: number | null;
+  ratingCount: number | null;
+  reviews: ShareReviewsResult;
 };
 
 export type ResolvedShare = ResolvedPostShare | ResolvedMerchantShare;
@@ -160,6 +181,8 @@ type ParsedPost = {
   inspectionFee: number | null;
   merchantId: string | null;
   rentForTwo: number | null;
+  ratingAvg: number | null;
+  ratingCount: number | null;
 };
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -493,6 +516,8 @@ function parsePost(data: Record<string, unknown> | null): ParsedPost | null {
         ? data.merchantId
         : null,
     rentForTwo: numberValue(details.rentForTwo),
+    ratingAvg: numberValue(data.ratingAvg),
+    ratingCount: numberValue(data.ratingCount),
   };
 }
 
@@ -560,6 +585,86 @@ function unavailable(
   return { status: "unavailable", kind, id, canonicalUrl, reason };
 }
 
+function reviewDateLabel(value: unknown): string | null {
+  const textValue = oneLine(value, 64);
+  if (!textValue) return null;
+  const date = new Date(textValue);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function parseShareReviews(
+  body: unknown,
+  averageHint: number | null,
+  mapItem: (item: Record<string, unknown>) => ShareReview | null,
+): ShareReviewsResult {
+  const data = responseData(body);
+  if (!data || !Array.isArray(data.reviews)) return { status: "error" };
+  const reviews = data.reviews
+    .map((raw) => {
+      const item = record(raw);
+      return item ? mapItem(item) : null;
+    })
+    .filter((item): item is ShareReview => item !== null);
+  const rawTotal = numberValue(data.total);
+  const count = rawTotal !== null && rawTotal >= 0 ? Math.trunc(rawTotal) : reviews.length;
+  let average = averageHint;
+  if (average === null) {
+    for (const raw of data.reviews) {
+      const post = record(record(raw)?.post);
+      const fromPost = numberValue(post?.ratingAvg);
+      if (fromPost !== null) { average = fromPost; break; }
+    }
+  }
+  return { status: "ok", average, count, reviews };
+}
+
+async function fetchPostReviews(postId: string, averageHint: number | null): Promise<ShareReviewsResult> {
+  const result = await fetchApi(`/posts/post/${encodeURIComponent(postId)}/review?page=1&limit=10`);
+  if (result.kind !== "ok") return { status: "error" };
+  try {
+    return parseShareReviews(result.body, averageHint, (item) => {
+      const rating = numberValue(item.rating);
+      if (rating === null || rating < 1 || rating > 5) return null;
+      const reviewer = record(item.reviewer);
+      const name =
+        oneLine([oneLine(reviewer?.firstname, 80), oneLine(reviewer?.lastname, 80)].filter(Boolean).join(" "), 120) ??
+        oneLine(reviewer?.username, 80) ??
+        "Kova reviewer";
+      return {
+        reviewerName: name,
+        avatarUrl: trustedMediaUrl(reviewer?.profilePicture),
+        rating,
+        comment: text(item.comment, 1000),
+        dateLabel: reviewDateLabel(item.updatedAt),
+      };
+    });
+  } catch {
+    return { status: "error" };
+  }
+}
+
+async function fetchMerchantReviews(merchantId: string): Promise<ShareReviewsResult> {
+  const result = await fetchApi(`/merchants/${encodeURIComponent(merchantId)}/review?page=1&limit=10`);
+  if (result.kind !== "ok") return { status: "error" };
+  try {
+    const merchant = record(responseData(result.body)?.merchant);
+    return parseShareReviews(result.body, numberValue(merchant?.rating), (item) => {
+      const rating = numberValue(item.rating);
+      if (rating === null || rating < 1 || rating > 5) return null;
+      return {
+        reviewerName: oneLine(item.reviewer, 120) ?? "Kova reviewer",
+        avatarUrl: trustedMediaUrl(item.reviewerPfp),
+        rating,
+        comment: text(item.comment, 1000),
+        dateLabel: reviewDateLabel(item.modifiedLast),
+      };
+    });
+  } catch {
+    return { status: "error" };
+  }
+}
+
 async function resolvePostShare(
   kind: ShareKind,
   id: string,
@@ -573,7 +678,10 @@ async function resolvePostShare(
   const post = parsePost(responseData(result.body));
   if (!post) return unavailable(kind, id, canonicalUrl, "error");
 
-  const { imageUrl, videoCount } = await selectMedia(post.media);
+  const [{ imageUrl, videoCount }, reviews] = await Promise.all([
+    selectMedia(post.media),
+    fetchPostReviews(post.id, post.ratingAvg),
+  ]);
   const appKind: ShareKind = post.type === "PROPERTY" ? "property" : "product";
   const appUrl = shareUrl(appKind, id);
 
@@ -628,6 +736,9 @@ async function resolvePostShare(
     ),
     rentForTwo:
       post.rentForTwo !== null ? formatKobo(post.rentForTwo) : null,
+    ratingAvg: post.ratingAvg,
+    ratingCount: post.ratingCount,
+    reviews,
   };
 }
 
@@ -657,13 +768,14 @@ async function resolveMerchantShare(
 ): Promise<ShareResolution> {
   const needsTypeLookup = kind === "showroom" || kind === "invite";
 
-  const [result, inferredKind] = await Promise.all([
+  const [result, inferredKind, reviews] = await Promise.all([
     fetchApi(`/public/merchants/${encodeURIComponent(id)}`),
     needsTypeLookup
       ? inferMerchantKind(id)
       : Promise.resolve<"agent" | "seller">(
           kind === "agent" ? "agent" : "seller",
         ),
+    fetchMerchantReviews(id),
   ]);
 
   if (result.kind !== "ok") {
@@ -694,6 +806,7 @@ async function resolveMerchantShare(
       ? "blue"
       : null;
   const rating = numberValue(data.rating);
+  const ratingCount = numberValue(data.ratingCount);
   const postCount = numberValue(data.postCount);
   const dealsCount = numberValue(data.dealsCount);
   const followersCount = numberValue(data.followersCount);
@@ -710,7 +823,9 @@ async function resolveMerchantShare(
   };
 
   push("Category", category);
-  if (rating !== null && rating > 0) push("Rating", rating.toFixed(1));
+  if (rating !== null && rating > 0) {
+    push("Rating", ratingCount !== null && ratingCount > 0 ? `${rating.toFixed(1)} (${ratingCount} reviews)` : rating.toFixed(1));
+  }
   if (postCount !== null) push("Posts", String(Math.max(0, postCount)));
   if (followersCount !== null) {
     push("Followers", String(Math.max(0, followersCount)));
@@ -726,7 +841,11 @@ async function resolveMerchantShare(
       name,
       handle,
       category,
-      rating !== null && rating > 0 ? `Rating ${rating.toFixed(1)}` : null,
+      rating !== null && rating > 0
+        ? ratingCount !== null && ratingCount > 0
+          ? `Rating ${rating.toFixed(1)} (${ratingCount} reviews)`
+          : `Rating ${rating.toFixed(1)}`
+        : null,
       postCount !== null ? `${postCount} posts` : null,
       followersCount !== null ? `${followersCount} followers` : null,
     ]
@@ -765,6 +884,9 @@ async function resolveMerchantShare(
     handle,
     verifiedType,
     category,
+    ratingAvg: rating,
+    ratingCount,
+    reviews,
   };
 }
 

@@ -7374,3 +7374,96 @@ header[id] {
     animation: none;
   }
 }
+
+/* Public reviews on share pages (read-only; submissions happen in the app) */
+.share-rating-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.share-rating-summary strong { color: var(--ink-strong); }
+.share-reviews {
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+.share-reviews h2 {
+  font-size: 0.95rem;
+  font-weight: 750;
+  line-height: 1.4;
+  margin: 0 0 12px;
+  color: var(--ink-strong);
+}
+.share-reviews__summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+.share-reviews__summary strong { color: var(--ink-strong); }
+.share-reviews__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+.share-review { display: flex; gap: 12px; }
+.share-review__avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+}
+.share-review__initials {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  background: var(--paper-deep);
+  color: var(--forest);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+.share-review__body { min-width: 0; }
+.share-review__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.share-review__name { font-size: 0.88rem; font-weight: 750; color: var(--ink-strong); }
+.share-review__date { font-size: 0.75rem; color: var(--muted); }
+.share-review__comment {
+  margin: 4px 0 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.share-reviews__empty { color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
+.share-reviews__footer { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 16px; }
+.share-reviews__footer a {
+  color: var(--forest-soft);
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-decoration: none;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.share-reviews__footer a:hover { text-decoration: underline; }
+.share-reviews__footer a:focus-visible {
+  outline: 2px solid var(--brand-dark);
+  outline-offset: 2px;
+  border-radius: 4px;
+}

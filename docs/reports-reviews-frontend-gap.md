@@ -1,9 +1,10 @@
 # Reports & Reviews — Frontend Gap Analysis
 
-Status: **gap documented, not implemented** (per product instruction for the
-`feat/reports-reviews` change: backend only, frontend gap recorded here).
-Date: 2026-12-18. Backend companion change: `kova-backend` branch
-`feat/reports-reviews` (base `master` `fe3cee2`).
+Status: **implemented** (read-only display shipped on `feat/reports-reviews`;
+submission remains app-only by design — see "Proposed frontend work" for the
+as-built shape). Originally documented 2026-12-18 as a gap during the
+backend-only phase; implemented in the follow-up phase.
+Backend companion: `kova-backend` branch `feat/reports-reviews` (PR #9).
 
 ## Summary
 
@@ -113,9 +114,19 @@ listing owner.
 
 ## Acceptance checklist for the future frontend change
 
-- [ ] Post and merchant rating summaries render only when count > 0.
-- [ ] Review lists render real API data; empty and error states are distinct.
-- [ ] Rate/report controls deep-link into the app; no fake forms or buttons.
-- [ ] No reporter/moderation data is reachable from public pages.
-- [ ] `pnpm test:share`, `pnpm check`, and `pnpm build` pass; browser pass done.
-- [ ] Marketing landing page untouched.
+- [x] Post and merchant rating summaries render only when count > 0.
+- [x] Review lists render real API data; empty and error states are distinct
+  (fetch errors omit the section; empty renders “No reviews yet”).
+- [x] Rate/report controls deep-link into the app; no fake forms or buttons.
+- [x] No reporter/moderation data is reachable from public pages.
+- [x] `pnpm test:share` (25/25), `pnpm check`, and `pnpm build` pass; browser
+  pass done against a stub API (share post + merchant pages, 390px).
+- [x] Marketing landing page untouched.
+
+As built: `lib/share/data.ts` parses `ratingAvg`/`ratingCount` from post and
+merchant payloads and fetches the first page of public reviews
+(`ShareReviewsResult` tri-state); `components/showroom/ReviewsSection.tsx`
+renders summaries/lists in both showroom and share themes; wired into
+`PostDetail`, `ShareDetail` (post + profile), and `MerchantShowroom`.
+Subdomain showroom route was verified by build/unit coverage only (local
+subdomain rewriting requires non-production mode).
