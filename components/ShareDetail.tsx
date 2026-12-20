@@ -3,7 +3,6 @@ import { Nav } from "@/components/Nav";
 import { ShareAppLinks } from "@/components/ShareAppLinks";
 import { ShareCta } from "@/components/ShareCta";
 import { PriceBreakdown } from "@/components/showroom/PriceBreakdown";
-import { RatingSummary, ReviewsSection } from "@/components/showroom/ReviewsSection";
 import { ShareImage } from "@/components/ShareImage";
 import type { ShareFact, ShareResolution } from "@/lib/share/data";
 import { showroomPath } from "@/lib/share/navigation";
@@ -188,8 +187,6 @@ export function ShareDetail({ share }: { share: ShareResolution }) {
                 ) : null}
 
                 <Facts facts={facts} />
-
-                <ReviewsSection reviews={share.reviews} appUrl={share.appUrl} kindLabel="merchant" theme="share" merchantId={share.id} surface="share_detail" />
               </div>
             </article>
 
@@ -236,10 +233,6 @@ export function ShareDetail({ share }: { share: ShareResolution }) {
                 </div>
               ) : null}
 
-              {share.ratingCount !== null && share.ratingCount > 0 && share.ratingAvg !== null ? (
-                <RatingSummary average={share.ratingAvg} count={share.ratingCount} theme="share" />
-              ) : null}
-
               {meta ? <p className="share-detail__meta">{meta}</p> : null}
 
               {share.description ? (
@@ -247,8 +240,6 @@ export function ShareDetail({ share }: { share: ShareResolution }) {
               ) : null}
 
               <Facts facts={facts} />
-
-              <ReviewsSection reviews={share.reviews} appUrl={share.appUrl} kindLabel={share.postType === "PROPERTY" ? "listing" : "product"} theme="share" merchantId={share.merchantId} postId={share.id} surface="share_detail" />
             </div>
           </article>
 

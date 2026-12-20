@@ -12,12 +12,10 @@ import { merchantSubdomainUsername } from "@/lib/share/subdomains";
  *   GET /api/v1/public/storefronts/:username/listings?page=&limit=&q=
  *   GET /api/v1/public/storefronts/:username/listings/:slugOrId
  *
- * Legacy ID-keyed endpoints remain for www share/OG/reviews pages:
+ * Legacy ID-keyed endpoints remain for www share/OG pages:
  *   GET /api/v1/posts/post/:postId
  *   GET /api/v1/public/merchants/:merchantId
  *   GET /api/v1/public/merchants/:merchantId/posts
- *   GET /api/v1/merchants/:merchantId/review
- *   GET /api/v1/posts/post/:postId/review
  *
  * They are public: the backend's global JWT middleware only populates the
  * viewer when a token is present. No customer or merchant token is sent.
@@ -102,9 +100,6 @@ export type ResolvedPostShare = ResolvedBase & {
   fees: ShareFact[];
   rentForTwo: string | null;
   priceBreakdown: PriceBreakdown | null;
-  ratingAvg: number | null;
-  ratingCount: number | null;
-  reviews: ShareReviewsResult;
 };
 
 export type ListingMedia = { url: string; type: "image" | "video" };
@@ -129,21 +124,6 @@ export type MerchantPostsResult =
   | { status: "ok"; posts: MerchantPost[]; page: number; hasNext: boolean }
   | { status: "error" };
 
-export type ShareReview = {
-  reviewerName: string;
-  avatarUrl: string | null;
-  rating: number;
-  comment: string | null;
-  dateLabel: string | null;
-};
-
-/** Public reviews are best-effort enrichment: a failed fetch must never
- *  take down the post/merchant share itself, and must never be rendered
- *  as an empty review list. */
-export type ShareReviewsResult =
-  | { status: "ok"; average: number | null; count: number; reviews: ShareReview[] }
-  | { status: "error" };
-
 export type ResolvedMerchantShare = ResolvedBase & {
   entity: "merchant";
   postType: null;
@@ -151,9 +131,6 @@ export type ResolvedMerchantShare = ResolvedBase & {
   username: string | null;
   isVerified: boolean;
   category: string | null;
-  ratingAvg: number | null;
-  ratingCount: number | null;
-  reviews: ShareReviewsResult;
 };
 
 export type ResolvedShare = ResolvedPostShare | ResolvedMerchantShare;
@@ -207,8 +184,6 @@ type ParsedListing = {
   inspectionFee: number | null;
   rentForTwo: number | null;
   merchantId: string | null;
-  ratingAvg: number | null;
-  ratingCount: number | null;
 };
 
 type ParsedMerchant = {
@@ -218,7 +193,6 @@ type ParsedMerchant = {
   profilePicture: unknown;
   category: string | null;
   rating: number | null;
-  ratingCount: number | null;
   postCount: number | null;
   followerCount: number | null;
   followingCount: number | null;
@@ -546,8 +520,6 @@ function parsePost(data: Record<string, unknown> | null): ParsedListing | null {
         ? data.merchantId
         : null,
     rentForTwo: numberValue(details.rentForTwo),
-    ratingAvg: numberValue(data.ratingAvg),
-    ratingCount: numberValue(data.ratingCount),
   };
 }
 
@@ -595,8 +567,6 @@ function parsePublicListing(data: Record<string, unknown> | null): ParsedListing
     inspectionFee: numberValue(details.inspectionFee),
     merchantId: null,
     rentForTwo: numberValue(details.rentForTwo),
-    ratingAvg: null,
-    ratingCount: null,
   };
 }
 
@@ -670,86 +640,6 @@ function unavailable(
   return { status: "unavailable", kind, id, canonicalUrl, reason };
 }
 
-function reviewDateLabel(value: unknown): string | null {
-  const textValue = oneLine(value, 64);
-  if (!textValue) return null;
-  const date = new Date(textValue);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-}
-
-function parseShareReviews(
-  body: unknown,
-  averageHint: number | null,
-  mapItem: (item: Record<string, unknown>) => ShareReview | null,
-): ShareReviewsResult {
-  const data = responseData(body);
-  if (!data || !Array.isArray(data.reviews)) return { status: "error" };
-  const reviews = data.reviews
-    .map((raw) => {
-      const item = record(raw);
-      return item ? mapItem(item) : null;
-    })
-    .filter((item): item is ShareReview => item !== null);
-  const rawTotal = numberValue(data.total);
-  const count = rawTotal !== null && rawTotal >= 0 ? Math.trunc(rawTotal) : reviews.length;
-  let average = averageHint;
-  if (average === null) {
-    for (const raw of data.reviews) {
-      const post = record(record(raw)?.post);
-      const fromPost = numberValue(post?.ratingAvg);
-      if (fromPost !== null) { average = fromPost; break; }
-    }
-  }
-  return { status: "ok", average, count, reviews };
-}
-
-async function fetchPostReviews(postId: string, averageHint: number | null): Promise<ShareReviewsResult> {
-  const result = await fetchApi(`/posts/post/${encodeURIComponent(postId)}/review?page=1&limit=10`);
-  if (result.kind !== "ok") return { status: "error" };
-  try {
-    return parseShareReviews(result.body, averageHint, (item) => {
-      const rating = numberValue(item.rating);
-      if (rating === null || rating < 1 || rating > 5) return null;
-      const reviewer = record(item.reviewer);
-      const name =
-        oneLine([oneLine(reviewer?.firstname, 80), oneLine(reviewer?.lastname, 80)].filter(Boolean).join(" "), 120) ??
-        oneLine(reviewer?.username, 80) ??
-        "Kova reviewer";
-      return {
-        reviewerName: name,
-        avatarUrl: trustedMediaUrl(reviewer?.profilePicture),
-        rating,
-        comment: text(item.comment, 1000),
-        dateLabel: reviewDateLabel(item.updatedAt),
-      };
-    });
-  } catch {
-    return { status: "error" };
-  }
-}
-
-async function fetchMerchantReviews(merchantId: string): Promise<ShareReviewsResult> {
-  const result = await fetchApi(`/merchants/${encodeURIComponent(merchantId)}/review?page=1&limit=10`);
-  if (result.kind !== "ok") return { status: "error" };
-  try {
-    const merchant = record(responseData(result.body)?.merchant);
-    return parseShareReviews(result.body, numberValue(merchant?.rating), (item) => {
-      const rating = numberValue(item.rating);
-      if (rating === null || rating < 1 || rating > 5) return null;
-      return {
-        reviewerName: oneLine(item.reviewer, 120) ?? "Kova reviewer",
-        avatarUrl: trustedMediaUrl(item.reviewerPfp),
-        rating,
-        comment: text(item.comment, 1000),
-        dateLabel: reviewDateLabel(item.modifiedLast),
-      };
-    });
-  } catch {
-    return { status: "error" };
-  }
-}
-
 function buildPostShare(
   post: ParsedListing,
   opts: {
@@ -758,9 +648,6 @@ function buildPostShare(
     canonicalUrl: string;
     appUrlId: string;
     merchantId: string | null;
-    ratingAvg: number | null;
-    ratingCount: number | null;
-    reviews: ShareReviewsResult;
     imageUrl: string | null;
     videoCount: number;
   },
@@ -821,9 +708,6 @@ function buildPostShare(
     rentForTwo:
       post.rentForTwo !== null ? formatKobo(post.rentForTwo) : null,
     priceBreakdown: post.priceBreakdown,
-    ratingAvg: opts.ratingAvg,
-    ratingCount: opts.ratingCount,
-    reviews: opts.reviews,
   };
 }
 
@@ -840,10 +724,7 @@ async function resolvePostShare(
   const post = parsePost(responseData(result.body));
   if (!post) return unavailable(kind, id, canonicalUrl, "error");
 
-  const [{ imageUrl, videoCount }, reviews] = await Promise.all([
-    selectMedia(post.media),
-    fetchPostReviews(post.id, post.ratingAvg),
-  ]);
+  const { imageUrl, videoCount } = await selectMedia(post.media);
 
   return buildPostShare(post, {
     kind,
@@ -851,9 +732,6 @@ async function resolvePostShare(
     canonicalUrl,
     appUrlId: id,
     merchantId: post.merchantId,
-    ratingAvg: post.ratingAvg,
-    ratingCount: post.ratingCount,
-    reviews,
     imageUrl,
     videoCount,
   });
@@ -918,7 +796,6 @@ function parseLegacyMerchant(data: Record<string, unknown>, id: string): ParsedM
     profilePicture: data.profilePicture,
     category: oneLine(data.category, 120),
     rating: numberValue(data.rating),
-    ratingCount: numberValue(data.ratingCount),
     postCount: numberValue(data.postCount),
     followerCount: numberValue(data.followersCount),
     followingCount: numberValue(data.followingCount),
@@ -944,7 +821,6 @@ function parsePublicStorefront(data: Record<string, unknown> | null): ParsedMerc
     profilePicture: data.profilePicture,
     category: oneLine(data.category, 120),
     rating: numberValue(data.rating),
-    ratingCount: numberValue(data.ratingCount),
     postCount: numberValue(data.listingsCount),
     followerCount: numberValue(data.followerCount),
     followingCount: null,
@@ -959,7 +835,6 @@ async function buildMerchantShare(
     kind: ShareKind;
     canonicalUrl: string;
     appKind: "agent" | "seller" | null;
-    reviews: ShareReviewsResult;
   },
 ): Promise<ResolvedMerchantShare> {
   const avatar = await selectAvatar(merchant.profilePicture);
@@ -970,12 +845,7 @@ async function buildMerchantShare(
 
   push("Category", merchant.category);
   if (merchant.rating !== null && merchant.rating > 0) {
-    push(
-      "Rating",
-      merchant.ratingCount !== null && merchant.ratingCount > 0
-        ? `${merchant.rating.toFixed(1)} (${merchant.ratingCount} reviews)`
-        : merchant.rating.toFixed(1),
-    );
+    push("Rating", merchant.rating.toFixed(1));
   }
   if (merchant.postCount !== null) push("Posts", String(Math.max(0, merchant.postCount)));
   if (merchant.followerCount !== null) {
@@ -993,9 +863,7 @@ async function buildMerchantShare(
       handle,
       merchant.category,
       merchant.rating !== null && merchant.rating > 0
-        ? merchant.ratingCount !== null && merchant.ratingCount > 0
-          ? `Rating ${merchant.rating.toFixed(1)} (${merchant.ratingCount} reviews)`
-          : `Rating ${merchant.rating.toFixed(1)}`
+        ? `Rating ${merchant.rating.toFixed(1)}`
         : null,
       merchant.postCount !== null ? `${merchant.postCount} posts` : null,
       merchant.followerCount !== null ? `${merchant.followerCount} followers` : null,
@@ -1041,9 +909,6 @@ async function buildMerchantShare(
     username: merchant.username,
     isVerified: merchant.isVerified,
     category: merchant.category,
-    ratingAvg: merchant.rating,
-    ratingCount: merchant.ratingCount,
-    reviews: opts.reviews,
   };
 }
 
@@ -1062,16 +927,12 @@ export const getStorefront = cache(
     if (!parsed) return { status: "unavailable", reason: "error" };
     if (parsed.username !== username) return { status: "unavailable", reason: "not_found" };
 
-    const [kind, reviews] = await Promise.all([
-      inferMerchantKindByUsername(username),
-      fetchMerchantReviews(parsed.id),
-    ]);
+    const kind = await inferMerchantKindByUsername(username);
 
     const merchant = await buildMerchantShare(parsed, {
       kind: "showroom",
       canonicalUrl: shareUrl("showroom", parsed.id),
       appKind: kind,
-      reviews,
     });
     return { status: "ok", merchant };
   },
@@ -1118,10 +979,7 @@ export const getStorefrontListing = cache(
       return { status: "unavailable", reason: "not_found" };
     }
 
-    const [{ imageUrl, videoCount }, reviews] = await Promise.all([
-      selectMedia(listing.media),
-      fetchPostReviews(listing.id, merchant.rating),
-    ]);
+    const { imageUrl, videoCount } = await selectMedia(listing.media);
 
     const canonicalKind: ShareKind =
       kind ?? (listing.type === "PROPERTY" ? "property" : "product");
@@ -1133,9 +991,6 @@ export const getStorefrontListing = cache(
       canonicalUrl: shareUrl(canonicalKind, listing.id),
       appUrlId: listing.id,
       merchantId: merchant.id,
-      ratingAvg: merchant.rating,
-      ratingCount: merchant.ratingCount,
-      reviews,
       imageUrl,
       videoCount,
     });
@@ -1159,14 +1014,13 @@ async function resolveMerchantShare(
 ): Promise<ShareResolution> {
   const needsTypeLookup = kind === "showroom" || kind === "invite";
 
-  const [result, inferredKind, reviews] = await Promise.all([
+  const [result, inferredKind] = await Promise.all([
     fetchApi(`/public/merchants/${encodeURIComponent(id)}`),
     needsTypeLookup
       ? inferMerchantKind(id)
       : Promise.resolve<"agent" | "seller">(
           kind === "agent" ? "agent" : "seller",
         ),
-    fetchMerchantReviews(id),
   ]);
 
   if (result.kind !== "ok") {
@@ -1181,7 +1035,6 @@ async function resolveMerchantShare(
     kind,
     canonicalUrl,
     appKind: inferredKind,
-    reviews,
   });
   return share;
 }
@@ -1365,8 +1218,8 @@ export async function getStorefrontCategoryListings(
  * Memoised per server render pass so `generateMetadata` and the page share one
  * API lookup (and one set of media HEAD checks) for the same link.
  *
- * This remains the legacy ID-keyed resolver for www share pages, OG routes and
- * reviews. Subdomain pages call the username-scoped helpers above.
+ * This remains the legacy ID-keyed resolver for www share pages and OG routes.
+ * Subdomain pages call the username-scoped helpers above.
  */
 export const resolveShare = cache(
   async (rawKind: string, rawId: string): Promise<ShareResolution> => {

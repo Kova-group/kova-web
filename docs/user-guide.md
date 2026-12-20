@@ -23,10 +23,9 @@ Someone may send you a link like `www.kovadml.com/share/product/…` or
    (Android App Links / iOS Universal Links on the `www` host).
 2. Otherwise the web page loads: photos/video gallery, title, price, description,
    condition or rent details, location, category, and the seller/agent card.
-3. Scroll to see the **rating summary and buyer reviews** when available.
-4. To return to the seller's other listings, use the seller card or the back arrow —
+3. To return to the seller's other listings, use the seller card or the back arrow —
    it takes you to their showroom (same site/tab context preserved).
-5. Tap **Open in Kova** / the app button to continue in the mobile app (chat, booking,
+4. Tap **Open in Kova** / the app button to continue in the mobile app (chat, booking,
    payment). On desktop you'll be offered the app download options there.
 
 If the page says **"No longer available"**, the listing was removed or the link is old —
@@ -39,7 +38,7 @@ Merchants can share either a long link (`/share/showroom/…`, `/share/seller/�
 `/share/agent/…`) or a short address like `amara.kovadml.com`.
 
 1. The showroom shows the merchant's name, @username, verified badge (when verified),
-   rating, and their listings grouped by category.
+   and their listings grouped by category.
 2. Use the **search icon** to search only this merchant's listings (type and wait a
    moment, or press Enter; clear with the ✕ — your category filter stays).
 3. Tap a **category heading** to see just that category, with pagination at the bottom.

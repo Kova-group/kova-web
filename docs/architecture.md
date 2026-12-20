@@ -30,7 +30,7 @@ share page (that older model was removed when per-link metadata landed).
 |---|---|
 | `lib/site.ts` | Site constants: canonical/share origins (`www.kovadml.com`), Android package (`com.kovamarketplace.app`), legal name, contact email, nav, FAQ/product content data |
 | `lib/share.ts` | Share URL builder/parser, safe-ID validation, Android `intent://` helper |
-| `lib/share/data.ts` | Server retrieval layer: public API fetches (5s timeouts, selective retries), media-host validation, parsing/formatting, public reviews enrichment (tri-state) |
+| `lib/share/data.ts` | Server retrieval layer: public API fetches (5s timeouts, selective retries), media-host validation, parsing/formatting |
 | `lib/share/metadata.ts` | Builds the single OG/Twitter image + canonical/App-Link tags |
 | `lib/share/og.tsx` | 1200×630 `ImageResponse` card generation (`/api/og/share/[kind]/[id]`) |
 | `lib/share/subdomains.ts` | Trusted-host/DNS-label validation, reserved names, rewrite decisions |
@@ -38,7 +38,7 @@ share page (that older model was removed when per-link metadata landed).
 | `lib/share/capture.ts` | Capture/share helpers used by showroom detail flows |
 | `lib/account-deletion.ts` | Client helpers for the `/account/delete` email-code flow |
 | `proxy.ts` | Host-only subdomain rewriting (matcher-scoped) |
-| `components/showroom/*` | Merchant showroom UI: profile, listings shelves, search, category grids, post detail, media gallery, reviews section, app handoff, skeletons |
+| `components/showroom/*` | Merchant showroom UI: profile, listings shelves, search, category grids, post detail, media gallery, app handoff, skeletons |
 | `components/Share*.tsx` | Share landing pieces (`ShareLanding`, `ShareDetail` fallback, `ShareCta` intent hand-off, `ShareImage` error fallback, `ShareAppLinks`) |
 | `components/*` (home) | Marketing sections: `Hero`, `Journey`, `FindIt`, `FurnishIt`, `AskFirst`, `TrustFlow`, `Audience`, `FAQ`, `Download`, `Footer`, `Nav`, `Trust` |
 | `app/globals.css` | Global styles + design tokens (`share__*`, `share-detail__*`, showroom), reduced-motion rules |
@@ -57,7 +57,6 @@ Browser/crawler -> proxy.ts (host check; subdomain rewrite only)
        -> lib/share/data.ts fetchApi(public backend, 5s timeout)
             - merchant reads: retry once on network/5xx
             - post detail reads: NO retry (backend counts clicks)
-            - reviews: best-effort, never blocks render
        -> media URLs validated against trusted hosts before HEAD/fetch
   -> HTML with exactly one og:image; client islands: ShareCta (intent), galleries
 ```

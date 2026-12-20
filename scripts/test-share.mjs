@@ -86,7 +86,6 @@ const storefront = {
   profilePicture: null,
   category: "Phones",
   rating: 4.8,
-  ratingCount: 12,
   followerCount: 5,
   dealsCount: 2,
   isVerified: true,
@@ -224,14 +223,11 @@ test("subdomain navigation stays short while ID-bound detail returns stay mercha
   }
 });
 
-test("storefront profile reads one username endpoint, listings kind and reviews", async () => {
+test("storefront profile reads one username endpoint and listings kind", async () => {
   const requests = [];
   const { data } = loadShareModules(async (url) => {
     const raw = String(url);
     requests.push(raw);
-    if (raw.includes("/merchants/") && raw.includes("/review")) {
-      return json({ reviews: [], merchant: { rating: 4.8, ratingCount: 12 }, total: 0 });
-    }
     if (raw.includes("/public/storefronts/freddie_shop/listings?page=1&limit=1")) {
       return json({ data: [publicListing], page: 1, limit: 1, hasNext: false, total: 1 });
     }
@@ -248,8 +244,9 @@ test("storefront profile reads one username endpoint, listings kind and reviews"
   assert.equal(result.merchant.isVerified, true);
   assert.equal(result.merchant.eyebrow, "Seller");
   assert.equal(result.merchant.facts.find((fact) => fact.label === "Posts").value, "7");
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 2);
   assert.ok(requests.every((url) => !url.includes("/public/merchants?")));
+  assert.ok(requests.every((url) => !url.includes("/review")));
   assert.equal(requests.filter((url) => url.endsWith("/public/storefronts/freddie_shop")).length, 1);
 });
 
@@ -308,9 +305,6 @@ test("storefront listing resolves slugs to the real UUID with price breakdown", 
     if (raw.endsWith("/public/storefronts/freddie_shop/listings/phone-deal")) {
       return json({ listing: publicListing, merchant: storefront });
     }
-    if (raw.includes(`/posts/post/${postId}/review`)) {
-      return json({ reviews: [], page: 1, total: 0 });
-    }
     throw new Error(`Unexpected request: ${raw}`);
   });
   const result = await data.getStorefrontListing("freddie_shop", "phone-deal", "product");
@@ -345,7 +339,6 @@ test("storefront listing accepts UUID lookups and enforces merchant ownership an
     if (raw.includes(`/public/storefronts/freddie_shop/listings/${postId}`)) {
       return json({ listing: publicListing, merchant: storefront });
     }
-    if (raw.includes("/review")) return json({ reviews: [], page: 1, total: 0 });
     throw new Error(`Unexpected request: ${raw}`);
   });
   const result = await data.getStorefrontListing("freddie_shop", postId);
@@ -386,7 +379,6 @@ test("storefront listing payloads without fee fields fall back to a plain price"
       if (options.method === "HEAD") return mediaHead();
       const raw = String(url);
       if (raw.includes("/listings/")) return json({ listing: { ...publicListing, details }, merchant: storefront });
-      if (raw.includes("/review")) return json({ reviews: [], page: 1, total: 0 });
       throw new Error(`Unexpected request: ${raw}`);
     });
     const result = await data.getStorefrontListing("freddie_shop", "phone-deal");
@@ -580,25 +572,21 @@ test("legacy merchant verification maps any active plan name to isVerified", asy
     const { data } = loadShareModules(async (url) => {
       const raw = String(url);
       requests.push(raw);
-      if (raw.includes("/review")) {
-        return json({ reviews: [], merchant: { rating: 0, ratingCount: 0 }, total: 0 });
-      }
       return json({ username: "merchant_shop", firstname: "Merchant", planName, postCount: 0 });
     });
     const result = await data.resolveShare("seller", merchantId);
     assert.equal(result.status, "ok");
     assert.equal(result.isVerified, expected);
     assert.equal(result.username, "merchant_shop");
-    // Merchant detail + public reviews (best-effort); never the listings feed.
-    assert.equal(requests.length, 2);
-    assert.ok(requests.some((url) => url.includes("/review")));
-    assert.ok(requests.every((url) => !url.includes("/posts") && !url.includes("/public/merchants?")));
+    // Merchant detail only; never the listings feed or review endpoints.
+    assert.equal(requests.length, 1);
+    assert.ok(requests.every((url) => !url.includes("/posts") && !url.includes("/public/merchants?") && !url.includes("/review")));
   }
 });
 
 test("legacy post detail exposes fee breakdown without double-counting the platform fee", async () => {
   const { data } = loadShareModules(async (url) => {
-    if (String(url).includes("/review")) return json({ reviews: [], page: 1, total: 0 });
+    if (String(url).includes("/review")) throw new Error("Unexpected review request");
     return json({
       ...product,
       details: {
@@ -634,81 +622,27 @@ test("video-only details keep real fees, duration and media without invented OG 
   assert.equal(result.priceBreakdown, null);
 });
 
-test("post share carries rating summary and public reviews", async () => {
+test("share resolution never requests or exposes reviews", async () => {
+  const requests = [];
   const { data } = loadShareModules(async (url) => {
-    if (String(url).includes("/review")) {
-      return json({
-        reviews: [
-          { id: "r1", rating: 5, comment: "Exactly as pictured.", updatedAt: "2026-12-12T10:00:00Z", reviewer: { id: "u1", firstname: "Funke", lastname: "Adeyemi", username: "funke", profilePicture: image } },
-          { id: "r2", rating: 4, comment: null, updatedAt: "2026-12-10T10:00:00Z", reviewer: { id: "u2", firstname: null, lastname: null, username: "chidi_fan", profilePicture: null } },
-        ],
-        page: 1, total: 12,
-      });
-    }
-    return json({ ...product, ratingAvg: 4.8, ratingCount: 12 });
-  });
-  const result = await data.resolveShare("product", postId);
-  assert.equal(result.status, "ok");
-  assert.equal(result.ratingAvg, 4.8);
-  assert.equal(result.ratingCount, 12);
-  assert.equal(result.reviews.status, "ok");
-  assert.equal(result.reviews.count, 12);
-  assert.equal(result.reviews.average, 4.8);
-  assert.equal(result.reviews.reviews.length, 2);
-  assert.equal(result.reviews.reviews[0].reviewerName, "Funke Adeyemi");
-  assert.equal(result.reviews.reviews[0].avatarUrl, image);
-  assert.equal(result.reviews.reviews[1].reviewerName, "chidi_fan");
-  assert.equal(result.reviews.reviews[1].avatarUrl, null);
-});
-
-test("review fetch failure keeps the post share but marks reviews as error", async () => {
-  const { data } = loadShareModules(async (url) => {
-    if (String(url).includes("/review")) return json({}, 503);
-    return json({ ...product, ratingAvg: 4.8, ratingCount: 12 });
-  });
-  const result = await data.resolveShare("product", postId);
-  assert.equal(result.status, "ok");
-  assert.equal(result.ratingAvg, 4.8);
-  assert.equal(result.reviews.status, "error");
-});
-
-test("empty review pages stay an honest empty state, not an error", async () => {
-  const { data } = loadShareModules(async (url) => {
-    if (String(url).includes("/review")) return json({ reviews: [], page: 1, total: 0 });
-    return json(product);
-  });
-  const result = await data.resolveShare("product", postId);
-  assert.equal(result.status, "ok");
-  assert.equal(result.ratingAvg, null);
-  assert.equal(result.reviews.status, "ok");
-  assert.equal(result.reviews.average, null);
-  assert.equal(result.reviews.count, 0);
-  assert.equal(result.reviews.reviews.length, 0);
-});
-
-test("merchant share carries rating count and public reviews", async () => {
-  const { data } = loadShareModules(async (url) => {
-    const u = String(url);
-    if (u.includes("/review")) {
-      return json({
-        reviews: [{ reviewerId: "u1", reviewer: "Funke Adeyemi", reviewerPfp: null, rating: 5, comment: "Great seller", modifiedLast: "2026-12-12T10:00:00Z" }],
-        merchant: { id: merchantId, name: "Merchant Seller", profilePicture: null, rating: 4.8, ratingCount: 12 },
-        page: 1, count: 1, total: 1,
-      });
-    }
+    const raw = String(url);
+    requests.push(raw);
+    if (raw.includes("/review")) throw new Error(`Unexpected review request: ${raw}`);
+    if (raw.includes(`/posts/post/${postId}`)) return json({ ...product, ratingAvg: 4.8, ratingCount: 12 });
     return json({ username: "merchant", firstname: "Merchant", lastname: "Seller", planName: "GOLD", postCount: 3, dealsCount: 2, followersCount: 5, followingCount: 1, rating: 4.8, ratingCount: 12, category: "Phones" });
   });
-  const result = await data.resolveShare("seller", merchantId);
-  assert.equal(result.status, "ok");
-  assert.equal(result.isVerified, true);
-  assert.equal(result.ratingAvg, 4.8);
-  assert.equal(result.ratingCount, 12);
-  assert.equal(result.facts.find((fact) => fact.label === "Rating").value, "4.8 (12 reviews)");
-  assert.equal(result.reviews.status, "ok");
-  assert.equal(result.reviews.count, 1);
-  assert.equal(result.reviews.average, 4.8);
-  assert.equal(result.reviews.reviews[0].reviewerName, "Funke Adeyemi");
-  assert.equal(result.reviews.reviews[0].comment, "Great seller");
+  const post = await data.resolveShare("product", postId);
+  assert.equal(post.status, "ok");
+  assert.equal("reviews" in post, false);
+  assert.equal("ratingAvg" in post, false);
+  assert.equal("ratingCount" in post, false);
+  const merchant = await data.resolveShare("seller", merchantId);
+  assert.equal(merchant.status, "ok");
+  assert.equal(merchant.facts.find((fact) => fact.label === "Rating").value, "4.8");
+  assert.equal("reviews" in merchant, false);
+  assert.equal("ratingAvg" in merchant, false);
+  assert.equal("ratingCount" in merchant, false);
+  assert.ok(requests.every((url) => !url.includes("/review")));
 });
 
 test("analytics exports only the web beacon allow-list", () => {

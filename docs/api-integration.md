@@ -15,7 +15,6 @@ see `lib/share/data.ts`). Authoritative endpoint contract: backend repo
 | `GET /public/merchants/:merchantId` | Merchant profile (name, username, avatar, rating, plan, category, counts) | Badge mapping: GOLD/ELITE→gold, STANDARD→blue, else none |
 | `GET /public/merchants?page=1&limit=50&q=<username>` | Exact-username lookup for subdomains/share resolution | Web layer exact-matches; scans ≤10 pages, fails closed on ambiguity |
 | `GET /posts/post/:postId` | Listing detail resolution for share landings | **No automatic retry** (backend counts detail GETs as clicks) |
-| `GET /posts/post/:postId/review?page=1&limit=10` | Public reviews + rating summary on share/showroom | Best-effort tri-state (`ok`/`empty`/`error`); failure never breaks the page |
 
 Also used per share-links.md: merchant posts `limit=1` probe to infer showroom/invite
 app routes. Category filtering is **not** a backend param — the web layer scans
@@ -36,7 +35,7 @@ until the backend tightens the legacy route.
 
 - **Timeouts:** API requests and media HEAD checks — 5s each.
 - **Retries:** merchant reads retry once after network failure/5xx; post detail reads
-  never auto-retry (click counting). Reviews fetch is best-effort single-shot.
+  never auto-retry (click counting).
 - **Failure mapping:** `400/422` → invalid ID; `404/410` → removed entity; other
   non-2xx/timeout/malformed → temporary failure page (with `og.jpg` fallback metadata).
 - **User agent:** `KovaLinkPreview/1.0 (+https://www.kovadml.com)`.

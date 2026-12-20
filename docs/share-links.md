@@ -123,16 +123,9 @@ The gallery keeps all trusted uploaded images/videos; the OG image selection
 rules below remain unchanged. `GOLD` and `ELITE` map to the existing gold badge,
 `STANDARD` maps to blue, and unknown/basic plans receive no badge.
 
-Chat, payments and follows are not reimplemented as guest web features; public
-reviews/rating summaries **are** shown (best-effort enrichment, see below).
+Chat, payments and follows are not reimplemented as guest web features.
 The app handoff uses the existing share-link contract. Store links still follow
 the website's pre-launch state rather than pretending a download is available.
-
-Public reviews: `lib/share/data.ts` fetches
-`GET /api/v1/posts/post/:postId/review?page=1&limit=10` best-effort — the result
-is tri-state (`ok` with average/count/reviews, empty, or `error`), and a failed
-fetch must never break the listing page (it renders without the reviews section).
-Rating summaries (`ratingAvg`/`ratingCount`) come from the post/merchant payloads.
 
 Backend visibility rules for public reads (PUBLISHED + PUBLIC + not deleted,
 username normalization/uniqueness, per-merchant slug scoping) are enforced by the

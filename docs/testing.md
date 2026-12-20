@@ -38,7 +38,7 @@ Minimum smoke after any deploy touching share/showroom code:
 
 1. `curl -i https://www.kovadml.com/.well-known/assetlinks.json` → `200`, JSON, no redirect.
 2. Open one product, one property, and one merchant share link; confirm title/price/
-   image metadata and the reviews section (degrades gracefully when reviews fail).
+   image metadata render correctly.
 3. Open a merchant subdomain (`<username>.kovadml.com`) → showroom renders, back
    links return to the subdomain, detail pages show correct merchant.
 4. Repeat at 390px width; confirm no horizontal overflow and gallery controls usable.

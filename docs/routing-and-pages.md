@@ -20,7 +20,7 @@ Canonical origin is always `https://www.kovadml.com` (Android intent filter scop
 | Route | Purpose |
 |---|---|
 | `/share/` | Static fallback for malformed links with no kind/id |
-| `/share/[kind]/[id]/` | Resolved landing — kinds: `property`, `product`, `post` (web-only, mapped by actual post type), `agent`, `seller`, `showroom`, `invite`. Merchants render the showroom; listings render detail. Includes rating summary + public reviews section (best-effort) |
+| `/share/[kind]/[id]/` | Resolved landing — kinds: `property`, `product`, `post` (web-only, mapped by actual post type), `agent`, `seller`, `showroom`, `invite`. Merchants render the showroom; listings render detail |
 | `/share/[kind]/[id]/search/?q=…` | Merchant-scoped server search (300ms debounce, Enter submits, clear preserves category) |
 | `/share/[kind]/[id]/category/[category]/` | Category grid + pagination (web-layer scan over merchant posts, 50/page up to 50 pages) |
 | `/api/og/share/[kind]/[id]/` | Generated 1200×630 PNG OG card; falls back to static `og.jpg` on generation failure |
