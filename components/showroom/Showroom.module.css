@@ -108,6 +108,7 @@
 .cardPrice { margin-top: 3px; font-size: 0.87rem; line-height: 1.4; font-weight: 800; }
 .cardPrice span { font-size: 0.7rem; color: var(--muted); font-weight: 400; }
 .cardMeta { margin-top: 4px; font-size: 0.71rem; line-height: 1.5; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cardFeeNote { margin-top: 2px; font-size: 0.68rem; line-height: 1.45; color: var(--muted); }
 .videoBadge, .unavailableBadge { position: absolute; bottom: 9px; left: 9px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; background: rgba(18, 18, 31, 0.74); color: #fff; font-size: 0.62rem; font-weight: 600; }
 .unavailableBadge { bottom: auto; top: 9px; }
 .imageFallback { height: 100%; width: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px; color: var(--muted); font-size: 0.66rem; }
@@ -174,6 +175,15 @@ video.heroMedia { background: var(--ink-strong); }
 .categoryPill { display: inline-flex; padding: 4px 9px; background: var(--paper); border-radius: 6px; color: var(--ink-soft); font-size: 0.69rem; font-weight: 650; }
 .detailTitle { font-size: clamp(1.5rem, 2.5vw, 1.9rem); font-weight: 800; line-height: 1.22; letter-spacing: -0.035em; overflow-wrap: anywhere; text-wrap: pretty; }
 .detailPrice { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--forest); font-size: clamp(1.25rem, 2vw, 1.6rem); line-height: 1.4; font-weight: 800; letter-spacing: -0.025em; }
+.priceBreakdown { margin-top: 14px; padding: 13px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.priceBreakdownEmbedded { margin-top: 0; }
+.priceBreakdownRows { display: grid; gap: 7px; margin: 0; }
+.priceBreakdownRows > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.priceBreakdownRows dt { color: var(--muted); font-size: 0.76rem; line-height: 1.4; }
+.priceBreakdownRows dd { margin: 0; color: var(--ink-soft); font-size: 0.8rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.priceBreakdownTotal { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 9px 0 0; padding-top: 9px; border-top: 1px solid var(--line); }
+.priceBreakdownTotal span { color: var(--ink-strong); font-size: 0.78rem; font-weight: 750; }
+.priceBreakdownTotal strong { color: var(--forest); font-size: 0.95rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .detailLocation { color: var(--muted); font-size: 0.78rem; margin-top: 5px; }
 .detailSection { margin-top: 24px; padding-top: 22px; border-top: 1px solid var(--line); }
 .detailSection h2 { font-size: 0.85rem; font-weight: 750; line-height: 1.4; margin-bottom: 10px; }

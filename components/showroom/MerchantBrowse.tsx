@@ -11,19 +11,19 @@ import { SearchScreen } from "./SearchScreen";
 import { ShowroomShell } from "./ShowroomShell";
 import styles from "./Showroom.module.css";
 
-type BrowseProps = { merchant: ResolvedMerchantShare; query: ShowroomQuery; category?: string | null; basePath?: "/" };
+type BrowseProps = { merchant: ResolvedMerchantShare; query: ShowroomQuery; category?: string | null; basePath?: "/"; username?: string | null };
 
-export function MerchantSearch({ merchant, query, category, basePath }: BrowseProps) {
+export function MerchantSearch({ merchant, query, category, basePath, username }: BrowseProps) {
   const name = merchant.handle || merchant.title;
   const backHref = category ? showroomCategoryPath(merchant.kind, merchant.id, category, 1, basePath) : showroomPath(merchant.kind, merchant.id, undefined, basePath);
   const action = showroomSearchPath(merchant.kind, merchant.id, undefined, undefined, basePath);
   return (
     <>
       <ShareAppLinks appUrl={merchant.appUrl} />
-      <SearchScreen key={`${action}:${category ?? ""}`} name={name} category={category} action={action} backHref={backHref} query={query.q} itemLabel={merchant.eyebrow === "Agent" ? "properties" : merchant.eyebrow === "Seller" ? "products" : "listings"}>
+      <SearchScreen key={`${action}:${category ?? ""}`} name={name} category={category} action={action} backHref={backHref} query={query.q} itemLabel={merchant.eyebrow === "Agent" ? "properties" : merchant.eyebrow === "Seller" ? "products" : "listings"} merchantId={merchant.id}>
         {query.q ? (
           <Suspense key={`${category}:${query.q}:${query.page}`} fallback={<ListingsSkeleton search searchStatus />}>
-            <MerchantListings merchant={merchant} query={query} view="search" category={category} basePath={basePath} />
+            <MerchantListings merchant={merchant} query={query} view="search" category={category} basePath={basePath} username={username ?? merchant.username} />
           </Suspense>
         ) : null}
       </SearchScreen>
@@ -31,7 +31,7 @@ export function MerchantSearch({ merchant, query, category, basePath }: BrowsePr
   );
 }
 
-export function MerchantCategory({ merchant, query, category, basePath }: BrowseProps & { category: string }) {
+export function MerchantCategory({ merchant, query, category, basePath, username }: BrowseProps & { category: string }) {
   const name = merchant.handle || merchant.title;
   const backHref = showroomPath(merchant.kind, merchant.id, undefined, basePath);
   return (
@@ -48,7 +48,7 @@ export function MerchantCategory({ merchant, query, category, basePath }: Browse
           <p>Browse this category from {name}.</p>
         </div>
         <Suspense key={`${category}:${query.page}`} fallback={<ListingsSkeleton search />}>
-          <MerchantListings merchant={merchant} query={{ ...query, q: "" }} view="category" category={category} basePath={basePath} />
+          <MerchantListings merchant={merchant} query={{ ...query, q: "" }} view="category" category={category} basePath={basePath} username={username ?? merchant.username} />
         </Suspense>
       </section>
     </ShowroomShell>

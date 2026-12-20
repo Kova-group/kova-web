@@ -7,11 +7,17 @@ import { merchantSubdomainUsername } from "@/lib/share/subdomains";
 /**
  * Server-side retrieval for share pages, metadata and generated OG cards.
  *
- * The only public endpoints used here are:
+ * Public storefront (username-keyed) endpoints power subdomain pages:
+ *   GET /api/v1/public/storefronts/:username
+ *   GET /api/v1/public/storefronts/:username/listings?page=&limit=&q=
+ *   GET /api/v1/public/storefronts/:username/listings/:slugOrId
+ *
+ * Legacy ID-keyed endpoints remain for www share/OG/reviews pages:
  *   GET /api/v1/posts/post/:postId
  *   GET /api/v1/public/merchants/:merchantId
  *   GET /api/v1/public/merchants/:merchantId/posts
- *   GET /api/v1/public/merchants?q=:username
+ *   GET /api/v1/merchants/:merchantId/review
+ *   GET /api/v1/posts/post/:postId/review
  *
  * They are public: the backend's global JWT middleware only populates the
  * viewer when a token is present. No customer or merchant token is sent.
@@ -47,6 +53,15 @@ export type ShareImage = {
   alt: string;
   /** Avatars get a different treatment on the landing page and OG card. */
   isAvatar: boolean;
+};
+
+/** Formatted buyer-facing price breakdown for PRODUCT listings. */
+export type PriceBreakdown = {
+  itemPrice: string;
+  platformFee: string;
+  total: string;
+  feeRatePercent: number | null;
+  hasFee: boolean;
 };
 
 type ResolvedBase = {
@@ -86,6 +101,7 @@ export type ResolvedPostShare = ResolvedBase & {
   amenities: string[];
   fees: ShareFact[];
   rentForTwo: string | null;
+  priceBreakdown: PriceBreakdown | null;
   ratingAvg: number | null;
   ratingCount: number | null;
   reviews: ShareReviewsResult;
@@ -95,11 +111,13 @@ export type ListingMedia = { url: string; type: "image" | "video" };
 
 export type MerchantPost = {
   id: string;
+  slug: string | null;
   title: string;
   type: "PRODUCT" | "PROPERTY";
   category: string | null;
   location: string | null;
   price: string | null;
+  priceBreakdown: PriceBreakdown | null;
   period: string | null;
   condition: string | null;
   quantity: number | null;
@@ -126,14 +144,12 @@ export type ShareReviewsResult =
   | { status: "ok"; average: number | null; count: number; reviews: ShareReview[] }
   | { status: "error" };
 
-export type MerchantVerifiedType = "gold" | "blue";
-
 export type ResolvedMerchantShare = ResolvedBase & {
   entity: "merchant";
   postType: null;
   handle: string | null;
-  /** Matches the app: GOLD/ELITE gold, STANDARD blue, otherwise no badge. */
-  verifiedType: MerchantVerifiedType | null;
+  username: string | null;
+  isVerified: boolean;
   category: string | null;
   ratingAvg: number | null;
   ratingCount: number | null;
@@ -152,9 +168,17 @@ export type UnavailableShare = {
 
 export type ShareResolution = ResolvedShare | UnavailableShare;
 
-export type MerchantUsernameResolution =
-  | { status: "ok"; id: string }
-  | { status: "unavailable"; reason: "invalid" | "not_found" | "ambiguous" | "error" };
+export type StorefrontResolution =
+  | { status: "ok"; merchant: ResolvedMerchantShare }
+  | { status: "unavailable"; reason: "invalid" | "not_found" | "error" };
+
+export type StorefrontListingResolution =
+  | {
+      status: "ok";
+      post: ResolvedPostShare;
+      merchant: { id: string; username: string; isVerified: boolean };
+    }
+  | { status: "unavailable"; reason: "invalid" | "not_found" | "error" };
 
 type ApiResult =
   | { kind: "ok"; body: unknown }
@@ -162,8 +186,9 @@ type ApiResult =
   | { kind: "invalid" }
   | { kind: "error" };
 
-type ParsedPost = {
+type ParsedListing = {
   id: string;
+  slug: string | null;
   type: "PRODUCT" | "PROPERTY";
   name: string;
   description: string | null;
@@ -171,6 +196,7 @@ type ParsedPost = {
   category: string | null;
   location: string | null;
   priceKobo: number | null;
+  priceBreakdown: PriceBreakdown | null;
   condition: string | null;
   quantity: number | null;
   duration: string | null;
@@ -179,10 +205,25 @@ type ParsedPost = {
   agentFee: number | null;
   cautionFee: number | null;
   inspectionFee: number | null;
-  merchantId: string | null;
   rentForTwo: number | null;
+  merchantId: string | null;
   ratingAvg: number | null;
   ratingCount: number | null;
+};
+
+type ParsedMerchant = {
+  id: string;
+  displayName: string;
+  username: string | null;
+  profilePicture: unknown;
+  category: string | null;
+  rating: number | null;
+  ratingCount: number | null;
+  postCount: number | null;
+  followerCount: number | null;
+  followingCount: number | null;
+  dealsCount: number | null;
+  isVerified: boolean;
 };
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -406,8 +447,9 @@ async function fetchApi(path: string, retry = true): Promise<ApiResult> {
       return { kind: "invalid" };
     }
     if (!response.ok) {
-      // Public merchant reads are safe to retry once on a transient failure.
-      // Do not retry post detail GETs: the backend counts those as clicks.
+      // Legacy public merchant reads are safe to retry once on a transient
+      // failure. Do not retry post detail or new storefront GETs: the backend
+      // counts those as views.
       if (retry && response.status >= 500 && /^\/public\/merchants(?:\/|\?)/.test(path)) {
         return fetchApi(path, false);
       }
@@ -433,49 +475,35 @@ function responseData(body: unknown): Record<string, unknown> | null {
   return envelope?.success === true ? record(envelope.data) : null;
 }
 
-/** Public search is fuzzy. Scan its bounded result set and require exactly one
- * exact username, ignoring case. Never let ranking choose a subdomain owner.
- * No persistent cache: renames and duplicate usernames must take effect promptly.
- */
-export const findMerchantByUsername = cache(async (rawUsername: string): Promise<MerchantUsernameResolution> => {
-  const username = merchantSubdomainUsername(rawUsername);
-  if (!username) return { status: "unavailable", reason: "invalid" };
-  const seen = new Set<string>();
-  let match: string | null = null;
-  for (let page = 1; page <= 10; page += 1) {
-    const params = new URLSearchParams({ page: String(page), limit: "50", q: username });
-    const result = await fetchApi(`/public/merchants?${params}`);
-    if (result.kind !== "ok") return { status: "unavailable", reason: "error" };
-    const data = responseData(result.body);
-    if (!data || !Array.isArray(data.data) || typeof data.hasNext !== "boolean") {
-      return { status: "unavailable", reason: "error" };
-    }
-    let added = 0;
-    for (const raw of data.data) {
-      const merchant = record(raw);
-      if (!merchant || typeof merchant.id !== "string" || !isSafeShareId(merchant.id)
-        || (merchant.username !== null && typeof merchant.username !== "string")) {
-        return { status: "unavailable", reason: "error" };
-      }
-      if (seen.has(merchant.id)) continue;
-      seen.add(merchant.id);
-      added += 1;
-      if (merchantSubdomainUsername(merchant.username) === username) {
-        if (match && match !== merchant.id) return { status: "unavailable", reason: "ambiguous" };
-        match = merchant.id;
-      }
-    }
-    if ((data.data.length > 0 && added === 0) || (data.data.length === 0 && data.hasNext)) {
-      return { status: "unavailable", reason: "error" };
-    }
-    if (!data.hasNext) {
-      return match ? { status: "ok", id: match } : { status: "unavailable", reason: "not_found" };
-    }
-  }
-  return { status: "unavailable", reason: "error" };
-});
+function productPricing(details: Record<string, unknown>): {
+  priceKobo: number | null;
+  priceBreakdown: PriceBreakdown | null;
+} {
+  const itemKobo = numberValue(details.price);
+  const feeKobo = numberValue(details.platformFee);
+  const displayKobo = numberValue(details.displayPrice);
+  const feeRatePercent = numberValue(details.platformFeeRatePercent);
 
-function parsePost(data: Record<string, unknown> | null): ParsedPost | null {
+  // Older responses only carried `price`. Treat that as the total and omit
+  // the breakdown instead of inventing a fee.
+  const priceKobo = displayKobo ?? itemKobo;
+  if (displayKobo === null || feeKobo === null || itemKobo === null) {
+    return { priceKobo, priceBreakdown: null };
+  }
+
+  return {
+    priceKobo: displayKobo,
+    priceBreakdown: {
+      itemPrice: formatKobo(itemKobo),
+      platformFee: formatKobo(feeKobo),
+      total: formatKobo(displayKobo),
+      feeRatePercent,
+      hasFee: feeKobo > 0,
+    },
+  };
+}
+
+function parsePost(data: Record<string, unknown> | null): ParsedListing | null {
   if (!data) return null;
 
   const id = oneLine(data.id, 128);
@@ -490,19 +518,21 @@ function parsePost(data: Record<string, unknown> | null): ParsedPost | null {
     rawType === "PROPERTY" ? "Apartment listing" : "Marketplace item";
   const name =
     oneLine(details.name, 120) ?? category ?? fallbackName;
+  const pricing = rawType === "PRODUCT"
+    ? productPricing(details)
+    : { priceKobo: numberValue(details.rent), priceBreakdown: null };
 
   return {
     id,
+    slug: null,
     type: rawType,
     name,
     description: text(data.description),
     media: list(data.media),
     category,
     location: oneLine(data.location, 180),
-    priceKobo:
-      rawType === "PRODUCT"
-        ? numberValue(details.price)
-        : numberValue(details.rent),
+    priceKobo: pricing.priceKobo,
+    priceBreakdown: pricing.priceBreakdown,
     condition: oneLine(details.condition, 40),
     quantity: numberValue(details.quantity),
     duration: oneLine(details.duration, 40),
@@ -521,7 +551,56 @@ function parsePost(data: Record<string, unknown> | null): ParsedPost | null {
   };
 }
 
-function postFacts(post: ParsedPost): ShareFact[] {
+function parsePublicListing(data: Record<string, unknown> | null): ParsedListing | null {
+  if (!data) return null;
+
+  const id = oneLine(data.id, 128);
+  const rawType = oneLine(data.type, 20)?.toUpperCase();
+  const details = record(data.details);
+
+  if (!id || !isSafeShareId(id) || !details) return null;
+  if (rawType !== "PRODUCT" && rawType !== "PROPERTY") return null;
+
+  const category = oneLine(data.category, 120);
+  const fallbackName =
+    rawType === "PROPERTY" ? "Apartment listing" : "Marketplace item";
+  const name =
+    oneLine(data.title, 120) ??
+    oneLine(details.name, 120) ??
+    category ??
+    fallbackName;
+  const slug = oneLine(data.slug, 140);
+  const pricing = rawType === "PRODUCT"
+    ? productPricing(details)
+    : { priceKobo: numberValue(details.rent), priceBreakdown: null };
+
+  return {
+    id,
+    slug,
+    type: rawType,
+    name,
+    description: text(data.description),
+    media: list(data.media),
+    category,
+    location: oneLine(data.location, 180),
+    priceKobo: pricing.priceKobo,
+    priceBreakdown: pricing.priceBreakdown,
+    condition: oneLine(details.condition, 40),
+    quantity: numberValue(details.quantity),
+    duration: oneLine(details.duration, 40),
+    listingType: oneLine(details.type, 40),
+    amenities: stringList(details.amenities),
+    agentFee: numberValue(details.agentFee),
+    cautionFee: numberValue(details.cautionFee),
+    inspectionFee: numberValue(details.inspectionFee),
+    merchantId: null,
+    rentForTwo: numberValue(details.rentForTwo),
+    ratingAvg: null,
+    ratingCount: null,
+  };
+}
+
+function postFacts(post: ParsedListing): ShareFact[] {
   const facts: ShareFact[] = [];
   const push = (label: string, value: string | null) => {
     if (value) facts.push({ label, value });
@@ -552,7 +631,7 @@ function postFacts(post: ParsedPost): ShareFact[] {
 }
 
 function metaDescriptionForPost(
-  post: ParsedPost,
+  post: ParsedListing,
   price: string | null,
 ): string {
   const actual = oneLine(post.description, 220);
@@ -571,6 +650,12 @@ function metaDescriptionForPost(
 }
 
 function unavailableReason(result: ApiResult): UnavailableShare["reason"] {
+  if (result.kind === "not_found") return "not_found";
+  if (result.kind === "invalid") return "invalid";
+  return "error";
+}
+
+function storefrontUnavailableReason(result: ApiResult): "invalid" | "not_found" | "error" {
   if (result.kind === "not_found") return "not_found";
   if (result.kind === "invalid") return "invalid";
   return "error";
@@ -665,6 +750,83 @@ async function fetchMerchantReviews(merchantId: string): Promise<ShareReviewsRes
   }
 }
 
+function buildPostShare(
+  post: ParsedListing,
+  opts: {
+    kind: ShareKind;
+    id: string;
+    canonicalUrl: string;
+    appUrlId: string;
+    merchantId: string | null;
+    ratingAvg: number | null;
+    ratingCount: number | null;
+    reviews: ShareReviewsResult;
+    imageUrl: string | null;
+    videoCount: number;
+  },
+): ResolvedPostShare {
+  const appKind: ShareKind = post.type === "PROPERTY" ? "property" : "product";
+  const appUrl = shareUrl(appKind, opts.appUrlId);
+
+  const duration = durationLabel(post.duration);
+  const price =
+    post.priceKobo !== null
+      ? `${formatKobo(post.priceKobo)}${duration ? ` ${duration}` : ""}`
+      : null;
+  const priceNgn =
+    post.priceKobo !== null
+      ? `${formatKobo(post.priceKobo, "NGN ")}${duration ? ` ${duration}` : ""}`
+      : null;
+
+  const metaDescription = metaDescriptionForPost(post, price);
+  const facts = postFacts(post);
+
+  return {
+    status: "ok",
+    entity: "post",
+    kind: opts.kind,
+    id: opts.id,
+    canonicalUrl: opts.canonicalUrl,
+    appUrl,
+    title: post.name,
+    metaTitle: price ? `${post.name} · ${price}` : post.name,
+    description: post.description,
+    metaDescription,
+    image: opts.imageUrl
+      ? {
+          url: opts.imageUrl,
+          alt: `${post.name} on Kova`,
+          isAvatar: false,
+        }
+      : null,
+    videoCount: opts.videoCount,
+    eyebrow:
+      post.type === "PROPERTY" ? "Property listing" : "Marketplace item",
+    facts,
+    price,
+    priceNgn,
+    postType: post.type,
+    handle: null,
+    merchantId: opts.merchantId,
+    media: listingMedia(post.media),
+    category: post.category,
+    location: post.location,
+    condition: post.condition ? titleCase(post.condition) : null,
+    quantity: post.quantity,
+    listingType: listingLabel(post.listingType),
+    amenities: post.amenities,
+    fees: facts.filter((fact) =>
+      ["Inspection fee", "Caution fee", "Agent fee"].includes(fact.label),
+    ),
+    rentForTwo:
+      post.rentForTwo !== null ? formatKobo(post.rentForTwo) : null,
+    priceBreakdown: post.priceBreakdown,
+    ratingAvg: opts.ratingAvg,
+    ratingCount: opts.ratingCount,
+    reviews: opts.reviews,
+  };
+}
+
 async function resolvePostShare(
   kind: ShareKind,
   id: string,
@@ -682,64 +844,19 @@ async function resolvePostShare(
     selectMedia(post.media),
     fetchPostReviews(post.id, post.ratingAvg),
   ]);
-  const appKind: ShareKind = post.type === "PROPERTY" ? "property" : "product";
-  const appUrl = shareUrl(appKind, id);
 
-  const duration = durationLabel(post.duration);
-  const price =
-    post.priceKobo !== null
-      ? `${formatKobo(post.priceKobo)}${duration ? ` ${duration}` : ""}`
-      : null;
-  const priceNgn =
-    post.priceKobo !== null
-      ? `${formatKobo(post.priceKobo, "NGN ")}${duration ? ` ${duration}` : ""}`
-      : null;
-
-  const metaDescription = metaDescriptionForPost(post, price);
-
-  return {
-    status: "ok",
-    entity: "post",
+  return buildPostShare(post, {
     kind,
     id,
     canonicalUrl,
-    appUrl,
-    title: post.name,
-    metaTitle: price ? `${post.name} · ${price}` : post.name,
-    description: post.description,
-    metaDescription,
-    image: imageUrl
-      ? {
-          url: imageUrl,
-          alt: `${post.name} on Kova`,
-          isAvatar: false,
-        }
-      : null,
-    videoCount,
-    eyebrow:
-      post.type === "PROPERTY" ? "Property listing" : "Marketplace item",
-    facts: postFacts(post),
-    price,
-    priceNgn,
-    postType: post.type,
-    handle: null,
+    appUrlId: id,
     merchantId: post.merchantId,
-    media: listingMedia(post.media),
-    category: post.category,
-    location: post.location,
-    condition: post.condition ? titleCase(post.condition) : null,
-    quantity: post.quantity,
-    listingType: listingLabel(post.listingType),
-    amenities: post.amenities,
-    fees: postFacts(post).filter((fact) =>
-      ["Inspection fee", "Caution fee", "Agent fee"].includes(fact.label),
-    ),
-    rentForTwo:
-      post.rentForTwo !== null ? formatKobo(post.rentForTwo) : null,
     ratingAvg: post.ratingAvg,
     ratingCount: post.ratingCount,
     reviews,
-  };
+    imageUrl,
+    videoCount,
+  });
 }
 
 async function inferMerchantKind(
@@ -760,6 +877,280 @@ async function inferMerchantKind(
   if (record(first.property)) return "agent";
   return null;
 }
+
+/** Kind inference through the username-scoped listing feed (no view event). */
+export async function inferMerchantKindByUsername(
+  rawUsername: string,
+): Promise<"agent" | "seller" | null> {
+  const username = merchantSubdomainUsername(rawUsername);
+  if (!username) return null;
+  const result = await fetchApi(
+    `/public/storefronts/${encodeURIComponent(username)}/listings?page=1&limit=1`,
+  );
+  if (result.kind !== "ok") return null;
+
+  const data = responseData(result.body);
+  const first = record(list(data?.data)[0]);
+  if (!first) return null;
+
+  const rawType = oneLine(first.type, 20)?.toUpperCase();
+  if (rawType === "PRODUCT") return "seller";
+  if (rawType === "PROPERTY") return "agent";
+  return null;
+}
+
+function parseLegacyMerchant(data: Record<string, unknown>, id: string): ParsedMerchant {
+  const username = oneLine(data.username, 80);
+  const joinedName = oneLine(
+    [oneLine(data.firstname, 80), oneLine(data.lastname, 80)]
+      .filter(Boolean)
+      .join(" "),
+    120,
+  );
+  const displayName =
+    joinedName ?? (username ? `@${username}` : null) ?? "Kova merchant";
+  const planName = oneLine(data.planName, 40);
+
+  return {
+    id,
+    displayName,
+    username,
+    profilePicture: data.profilePicture,
+    category: oneLine(data.category, 120),
+    rating: numberValue(data.rating),
+    ratingCount: numberValue(data.ratingCount),
+    postCount: numberValue(data.postCount),
+    followerCount: numberValue(data.followersCount),
+    followingCount: numberValue(data.followingCount),
+    dealsCount: numberValue(data.dealsCount),
+    isVerified: planName !== null,
+  };
+}
+
+function parsePublicStorefront(data: Record<string, unknown> | null): ParsedMerchant | null {
+  if (!data) return null;
+  const id = oneLine(data.id, 128);
+  if (!id || !isSafeShareId(id)) return null;
+  if (typeof data.isVerified !== "boolean") return null;
+  const username = merchantSubdomainUsername(data.username);
+  if (!username) return null;
+  const displayName =
+    oneLine(data.displayName, 120) ?? (username ? `@${username}` : null) ?? "Kova merchant";
+
+  return {
+    id,
+    displayName,
+    username,
+    profilePicture: data.profilePicture,
+    category: oneLine(data.category, 120),
+    rating: numberValue(data.rating),
+    ratingCount: numberValue(data.ratingCount),
+    postCount: numberValue(data.listingsCount),
+    followerCount: numberValue(data.followerCount),
+    followingCount: null,
+    dealsCount: numberValue(data.dealsCount),
+    isVerified: data.isVerified,
+  };
+}
+
+async function buildMerchantShare(
+  merchant: ParsedMerchant,
+  opts: {
+    kind: ShareKind;
+    canonicalUrl: string;
+    appKind: "agent" | "seller" | null;
+    reviews: ShareReviewsResult;
+  },
+): Promise<ResolvedMerchantShare> {
+  const avatar = await selectAvatar(merchant.profilePicture);
+  const facts: ShareFact[] = [];
+  const push = (label: string, value: string | null) => {
+    if (value) facts.push({ label, value });
+  };
+
+  push("Category", merchant.category);
+  if (merchant.rating !== null && merchant.rating > 0) {
+    push(
+      "Rating",
+      merchant.ratingCount !== null && merchant.ratingCount > 0
+        ? `${merchant.rating.toFixed(1)} (${merchant.ratingCount} reviews)`
+        : merchant.rating.toFixed(1),
+    );
+  }
+  if (merchant.postCount !== null) push("Posts", String(Math.max(0, merchant.postCount)));
+  if (merchant.followerCount !== null) {
+    push("Followers", String(Math.max(0, merchant.followerCount)));
+  }
+  if (merchant.dealsCount !== null) push("Deals", String(Math.max(0, merchant.dealsCount)));
+  if (merchant.followingCount !== null) {
+    push("Following", String(Math.max(0, merchant.followingCount)));
+  }
+
+  const handle = merchant.username ? `@${merchant.username}` : null;
+  const metaDescription =
+    [
+      merchant.displayName,
+      handle,
+      merchant.category,
+      merchant.rating !== null && merchant.rating > 0
+        ? merchant.ratingCount !== null && merchant.ratingCount > 0
+          ? `Rating ${merchant.rating.toFixed(1)} (${merchant.ratingCount} reviews)`
+          : `Rating ${merchant.rating.toFixed(1)}`
+        : null,
+      merchant.postCount !== null ? `${merchant.postCount} posts` : null,
+      merchant.followerCount !== null ? `${merchant.followerCount} followers` : null,
+    ]
+      .filter((part): part is string => Boolean(part))
+      .join(" · ") + ".";
+
+  const appUrl = opts.appKind
+    ? shareUrl(opts.appKind, merchant.id)
+    : `${site.shareOrigin}/explore`;
+  const eyebrow =
+    opts.appKind === "agent"
+      ? "Agent"
+      : opts.appKind === "seller"
+        ? "Seller"
+        : "Kova merchant";
+
+  return {
+    status: "ok",
+    entity: "merchant",
+    kind: opts.kind,
+    id: merchant.id,
+    canonicalUrl: opts.canonicalUrl,
+    appUrl,
+    title: merchant.displayName,
+    metaTitle: handle ? `${merchant.displayName} (${handle})` : merchant.displayName,
+    description: null,
+    metaDescription,
+    image: avatar
+      ? {
+          url: avatar,
+          alt: `${merchant.displayName} profile picture on Kova`,
+          isAvatar: true,
+        }
+      : null,
+    videoCount: 0,
+    eyebrow,
+    facts,
+    price: null,
+    priceNgn: null,
+    postType: null,
+    handle,
+    username: merchant.username,
+    isVerified: merchant.isVerified,
+    category: merchant.category,
+    ratingAvg: merchant.rating,
+    ratingCount: merchant.ratingCount,
+    reviews: opts.reviews,
+  };
+}
+
+/** New username-scoped public storefront (subdomain showroom/search/category). */
+export const getStorefront = cache(
+  async (rawUsername: string): Promise<StorefrontResolution> => {
+    const username = merchantSubdomainUsername(rawUsername);
+    if (!username) return { status: "unavailable", reason: "invalid" };
+
+    const result = await fetchApi(`/public/storefronts/${encodeURIComponent(username)}`);
+    if (result.kind !== "ok") {
+      return { status: "unavailable", reason: storefrontUnavailableReason(result) };
+    }
+
+    const parsed = parsePublicStorefront(responseData(result.body));
+    if (!parsed) return { status: "unavailable", reason: "error" };
+    if (parsed.username !== username) return { status: "unavailable", reason: "not_found" };
+
+    const [kind, reviews] = await Promise.all([
+      inferMerchantKindByUsername(username),
+      fetchMerchantReviews(parsed.id),
+    ]);
+
+    const merchant = await buildMerchantShare(parsed, {
+      kind: "showroom",
+      canonicalUrl: shareUrl("showroom", parsed.id),
+      appKind: kind,
+      reviews,
+    });
+    return { status: "ok", merchant };
+  },
+);
+
+/** New username-scoped listing detail for subdomain `/share/:kind/:id` routes. */
+export const getStorefrontListing = cache(
+  async (
+    rawUsername: string,
+    slugOrId: string,
+    kind?: Extract<ShareKind, "product" | "property" | "post">,
+  ): Promise<StorefrontListingResolution> => {
+    const username = merchantSubdomainUsername(rawUsername);
+    if (!username || !isSafeShareId(slugOrId)) {
+      return { status: "unavailable", reason: "invalid" };
+    }
+
+    const result = await fetchApi(
+      `/public/storefronts/${encodeURIComponent(username)}/listings/${encodeURIComponent(slugOrId)}`,
+    );
+    if (result.kind !== "ok") {
+      return { status: "unavailable", reason: storefrontUnavailableReason(result) };
+    }
+
+    const data = responseData(result.body);
+    const listingData = record(data?.listing);
+    const merchantData = record(data?.merchant);
+    if (!data || !listingData || !merchantData) {
+      return { status: "unavailable", reason: "error" };
+    }
+
+    const listing = parsePublicListing(listingData);
+    const merchant = parsePublicStorefront(merchantData);
+    if (!listing || !merchant) {
+      return { status: "unavailable", reason: "error" };
+    }
+    if (merchant.username !== username) {
+      return { status: "unavailable", reason: "not_found" };
+    }
+    if (
+      (kind === "product" && listing.type !== "PRODUCT") ||
+      (kind === "property" && listing.type !== "PROPERTY")
+    ) {
+      return { status: "unavailable", reason: "not_found" };
+    }
+
+    const [{ imageUrl, videoCount }, reviews] = await Promise.all([
+      selectMedia(listing.media),
+      fetchPostReviews(listing.id, merchant.rating),
+    ]);
+
+    const canonicalKind: ShareKind =
+      kind ?? (listing.type === "PROPERTY" ? "property" : "product");
+    // Use the real listing UUID for share/OG/analytics IDs even when the
+    // subdomain route resolved the listing by slug.
+    const post = buildPostShare(listing, {
+      kind: canonicalKind,
+      id: listing.id,
+      canonicalUrl: shareUrl(canonicalKind, listing.id),
+      appUrlId: listing.id,
+      merchantId: merchant.id,
+      ratingAvg: merchant.rating,
+      ratingCount: merchant.ratingCount,
+      reviews,
+      imageUrl,
+      videoCount,
+    });
+
+    return {
+      status: "ok",
+      post,
+      merchant: {
+        id: merchant.id,
+        username: merchant.username,
+        isVerified: merchant.isVerified,
+      },
+    };
+  },
+);
 
 async function resolveMerchantShare(
   kind: ShareKind,
@@ -783,114 +1174,38 @@ async function resolveMerchantShare(
   }
 
   const data = responseData(result.body);
-  if (!data) return unavailable(kind, id, canonicalUrl, "error");
+  if (!data || !isSafeShareId(id)) return unavailable(kind, id, canonicalUrl, "error");
 
-  const username = oneLine(data.username, 80);
-  const name =
-    oneLine(
-      [oneLine(data.firstname, 80), oneLine(data.lastname, 80)]
-        .filter(Boolean)
-        .join(" "),
-      120,
-    ) ??
-    (username ? `@${username}` : null) ??
-    "Kova merchant";
-
-  const avatar = await selectAvatar(data.profilePicture);
-  const category = oneLine(data.category, 120);
-  const planName = oneLine(data.planName, 40);
-  const plan = planName?.toLowerCase() ?? "";
-  const verifiedType: MerchantVerifiedType | null = plan.startsWith("elite") || plan.startsWith("gold")
-    ? "gold"
-    : plan.startsWith("standard")
-      ? "blue"
-      : null;
-  const rating = numberValue(data.rating);
-  const ratingCount = numberValue(data.ratingCount);
-  const postCount = numberValue(data.postCount);
-  const dealsCount = numberValue(data.dealsCount);
-  const followersCount = numberValue(data.followersCount);
-  const followingCount = numberValue(data.followingCount);
-
-  const appKind = inferredKind;
-  const appUrl = appKind
-    ? shareUrl(appKind, id)
-    : `${site.shareOrigin}/explore`;
-
-  const facts: ShareFact[] = [];
-  const push = (label: string, value: string | null) => {
-    if (value) facts.push({ label, value });
-  };
-
-  push("Category", category);
-  if (rating !== null && rating > 0) {
-    push("Rating", ratingCount !== null && ratingCount > 0 ? `${rating.toFixed(1)} (${ratingCount} reviews)` : rating.toFixed(1));
-  }
-  if (postCount !== null) push("Posts", String(Math.max(0, postCount)));
-  if (followersCount !== null) {
-    push("Followers", String(Math.max(0, followersCount)));
-  }
-  if (dealsCount !== null) push("Deals", String(Math.max(0, dealsCount)));
-  if (followingCount !== null) {
-    push("Following", String(Math.max(0, followingCount)));
-  }
-
-  const handle = username ? `@${username}` : null;
-  const metaDescription =
-    [
-      name,
-      handle,
-      category,
-      rating !== null && rating > 0
-        ? ratingCount !== null && ratingCount > 0
-          ? `Rating ${rating.toFixed(1)} (${ratingCount} reviews)`
-          : `Rating ${rating.toFixed(1)}`
-        : null,
-      postCount !== null ? `${postCount} posts` : null,
-      followersCount !== null ? `${followersCount} followers` : null,
-    ]
-      .filter((part): part is string => Boolean(part))
-      .join(" · ") + ".";
-
-  return {
-    status: "ok",
-    entity: "merchant",
+  const merchant = parseLegacyMerchant(data, id);
+  const share = await buildMerchantShare(merchant, {
     kind,
-    id,
     canonicalUrl,
-    appUrl,
-    title: name,
-    metaTitle: handle ? `${name} (${handle})` : name,
-    description: null,
-    metaDescription,
-    image: avatar
-      ? {
-          url: avatar,
-          alt: `${name} profile picture on Kova`,
-          isAvatar: true,
-        }
-      : null,
-    videoCount: 0,
-    eyebrow:
-      appKind === "agent"
-        ? "Agent"
-        : appKind === "seller"
-          ? "Seller"
-          : "Kova merchant",
-    facts,
-    price: null,
-    priceNgn: null,
-    postType: null,
-    handle,
-    verifiedType,
-    category,
-    ratingAvg: rating,
-    ratingCount,
+    appKind: inferredKind,
     reviews,
+  });
+  return share;
+}
+
+function toMerchantPost(post: ParsedListing, slug: string | null): MerchantPost {
+  return {
+    id: post.id,
+    slug,
+    title: post.name,
+    type: post.type,
+    category: post.category,
+    location: post.location,
+    price: post.priceKobo !== null ? formatKobo(post.priceKobo) : null,
+    priceBreakdown: post.priceBreakdown,
+    period: post.type === "PROPERTY" ? durationLabel(post.duration) : null,
+    condition: post.condition ? titleCase(post.condition) : null,
+    quantity: post.quantity,
+    listingType: listingLabel(post.listingType),
+    media: listingMedia(post.media),
   };
 }
 
-/** Card data comes from the paginated showroom endpoint, never N detail calls.
+/**
+ * Card data comes from the paginated showroom endpoint, never N detail calls.
  * Media is host-validated here; browser fallbacks handle broken card images.
  * In particular, do not HEAD every card or fetch the full catalogue for metadata.
  */
@@ -916,22 +1231,47 @@ export async function getMerchantPosts(
   for (const item of data.data) {
     const post = parsePost(record(item));
     if (!post) continue;
-    posts.push({
-      id: post.id,
-      title: post.name,
-      type: post.type,
-      category: post.category,
-      location: post.location,
-      price: post.priceKobo !== null ? formatKobo(post.priceKobo) : null,
-      period: post.type === "PROPERTY" ? durationLabel(post.duration) : null,
-      condition: post.condition ? titleCase(post.condition) : null,
-      quantity: post.quantity,
-      listingType: listingLabel(post.listingType),
-      media: listingMedia(post.media),
-    });
+    posts.push(toMerchantPost(post, null));
   }
 
   // A malformed page is not an empty showroom.
+  if (data.data.length > 0 && posts.length === 0) return { status: "error" };
+  return {
+    status: "ok",
+    posts,
+    page: safePage,
+    hasNext: data.hasNext === true && posts.length > 0,
+  };
+}
+
+/** Username-scoped public listings feed for subdomain + migrated www showrooms. */
+export async function getMerchantListings(
+  rawUsername: string,
+  page = 1,
+  query = "",
+  limit = 20,
+): Promise<MerchantPostsResult> {
+  const username = merchantSubdomainUsername(rawUsername);
+  if (!username) return { status: "error" };
+  const safePage = Number.isSafeInteger(page) && page > 0 ? Math.min(page, 10000) : 1;
+  const safeLimit = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 50) : 20;
+  const params = new URLSearchParams({ page: String(safePage), limit: String(safeLimit) });
+  if (query.trim()) params.set("q", query.trim().slice(0, 120));
+
+  const result = await fetchApi(
+    `/public/storefronts/${encodeURIComponent(username)}/listings?${params}`,
+  );
+  if (result.kind !== "ok") return { status: "error" };
+  const data = responseData(result.body);
+  if (!data || !Array.isArray(data.data)) return { status: "error" };
+
+  const posts: MerchantPost[] = [];
+  for (const item of data.data) {
+    const listing = parsePublicListing(record(item));
+    if (!listing) continue;
+    posts.push(toMerchantPost(listing, listing.slug));
+  }
+
   if (data.data.length > 0 && posts.length === 0) return { status: "error" };
   return {
     status: "ok",
@@ -945,27 +1285,25 @@ export function merchantPostCategory(post: MerchantPost): string {
   return post.category || (post.type === "PROPERTY" ? "Properties" : "Products");
 }
 
-/** The public API has no category filter yet. Scan merchant-scoped list pages,
- * not post-detail endpoints, until this category page and one lookahead item
- * are known. Never return a truncated scan as a complete category.
- */
-export async function getMerchantCategoryPosts(
-  id: string,
+async function scanCategory(
+  fetchPage: (page: number) => Promise<MerchantPostsResult>,
   category: string,
-  page = 1,
-  query = "",
+  page: number,
+  query: string,
+  validateTarget: boolean,
 ): Promise<MerchantPostsResult> {
+  if (!validateTarget) return { status: "error" };
   const safePage = Number.isSafeInteger(page) && page > 0 ? Math.min(page, 10000) : 1;
   const offset = (safePage - 1) * 20;
   const matches: MerchantPost[] = [];
   const seen = new Set<string>();
   const target = category.trim().replace(/\s+/g, " ").toLowerCase();
-  if (!isSafeShareId(id) || !target || target.length > 120) return { status: "error" };
+  if (!target || target.length > 120) return { status: "error" };
 
   // Bound upstream work. Reaching the guard is an explicit load error, not a
   // false empty state. A native API category filter can replace this scan later.
   for (let apiPage = 1; apiPage <= 50; apiPage += 1) {
-    const result = await getMerchantPosts(id, apiPage, query, 50);
+    const result = await fetchPage(apiPage);
     if (result.status !== "ok") return result;
     let added = 0;
     for (const post of result.posts) {
@@ -985,11 +1323,50 @@ export async function getMerchantCategoryPosts(
     }
   }
   return { status: "error" };
+  void query;
+}
+
+/** Legacy category scan for www ID-keyed showrooms. */
+export async function getMerchantCategoryPosts(
+  id: string,
+  category: string,
+  page = 1,
+  query = "",
+): Promise<MerchantPostsResult> {
+  if (!isSafeShareId(id)) return { status: "error" };
+  return scanCategory(
+    (apiPage) => getMerchantPosts(id, apiPage, query, 50),
+    category,
+    page,
+    query,
+    true,
+  );
+}
+
+/** New username-scoped category scan (same bounded client-side scan). */
+export async function getStorefrontCategoryListings(
+  rawUsername: string,
+  category: string,
+  page = 1,
+  query = "",
+): Promise<MerchantPostsResult> {
+  const username = merchantSubdomainUsername(rawUsername);
+  if (!username) return { status: "error" };
+  return scanCategory(
+    (apiPage) => getMerchantListings(username, apiPage, query, 50),
+    category,
+    page,
+    query,
+    true,
+  );
 }
 
 /**
  * Memoised per server render pass so `generateMetadata` and the page share one
  * API lookup (and one set of media HEAD checks) for the same link.
+ *
+ * This remains the legacy ID-keyed resolver for www share pages, OG routes and
+ * reviews. Subdomain pages call the username-scoped helpers above.
  */
 export const resolveShare = cache(
   async (rawKind: string, rawId: string): Promise<ShareResolution> => {

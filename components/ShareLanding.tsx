@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import { AppScreen } from "@/components/AppScreens";
 import { Arrow } from "@/components/Nav";
 import { StoreBadges } from "@/components/StoreBadges";
+import { trackWebEvent } from "@/lib/analytics";
 import { androidIntentUrl, parseSharePath } from "@/lib/share";
 
 type Platform = "android" | "ios" | "other";
@@ -80,7 +81,19 @@ export function ShareLanding() {
 
           <div className="share__actions">
             {isAndroid && target ? (
-              <a className="btn btn--brand" href={androidIntentUrl(target)}>
+              <a
+                className="btn btn--brand"
+                href={androidIntentUrl(target)}
+                onClick={() => {
+                  const isPostKind = target.kind === "product" || target.kind === "property" || target.kind === "post";
+                  trackWebEvent({
+                    name: "app_handoff_click",
+                    postId: isPostKind ? target.id : undefined,
+                    merchantId: isPostKind ? undefined : target.id,
+                    metadata: { surface: "share_landing", target: "android_intent" },
+                  });
+                }}
+              >
                 Open in the Kova app
                 <Arrow />
               </a>

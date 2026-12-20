@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { trackWebEvent } from "@/lib/analytics";
 import type { ResolvedPostShare } from "@/lib/share/data";
 import {
   CAPTURE_MESSAGE,
@@ -23,6 +24,15 @@ export function CaptureButton({ post }: { post: ResolvedPostShare }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inProgress = useRef(false);
   const mounted = useRef(true);
+
+  const trackShare = (channel: "native" | "copy" | "whatsapp") => {
+    trackWebEvent({
+      name: "share_click",
+      merchantId: post.merchantId,
+      postId: post.id,
+      metadata: { channel, surface: "capture" },
+    });
+  };
 
   useEffect(() => {
     mounted.current = true;
@@ -69,6 +79,7 @@ export function CaptureButton({ post }: { post: ResolvedPostShare }) {
           title: post.title,
           text: `${CAPTURE_MESSAGE}\n${post.canonicalUrl}`,
         });
+        trackShare("native");
         return;
       }
       setFallback(true);
@@ -89,6 +100,7 @@ export function CaptureButton({ post }: { post: ResolvedPostShare }) {
 
   async function handleCopy() {
     if (!capture) return;
+    trackShare("copy");
     try {
       await copyCapture(capture.blob);
       setMessage("Image copied. Paste it into WhatsApp or another chat.");
@@ -142,7 +154,7 @@ export function CaptureButton({ post }: { post: ResolvedPostShare }) {
                   <button type="button" className={styles.secondaryButton} onClick={handleCopy}><Icon name="copy" width="16" height="16" />Copy image</button>
                 </div>
                 {message ? <p className={styles.message} role="status">{message}</p> : null}
-                {fallback ? <a className={styles.whatsappLink} href={whatsappShareUrl(post.canonicalUrl)} target="_blank" rel="noopener noreferrer">Open WhatsApp <Icon name="arrow-right" width="15" height="15" /></a> : null}
+                {fallback ? <a className={styles.whatsappLink} href={whatsappShareUrl(post.canonicalUrl)} target="_blank" rel="noopener noreferrer" onClick={() => trackShare("whatsapp")}>Open WhatsApp <Icon name="arrow-right" width="15" height="15" /></a> : null}
                 <button type="button" className={styles.doneButton} onClick={() => dialogRef.current?.close()}>Done</button>
               </div>
             </>

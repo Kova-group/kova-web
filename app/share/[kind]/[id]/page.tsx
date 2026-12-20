@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { ShareDetail } from "@/components/ShareDetail";
+import { ViewBeacon } from "@/components/ViewBeacon";
 import { resolveShare } from "@/lib/share/data";
 import { buildShareMetadata } from "@/lib/share/metadata";
 import { parseShowroomQuery, showroomSearchPath, type ShareSearchParams } from "@/lib/share/navigation";
@@ -30,9 +31,19 @@ export default async function ShareDetailPage({ params, searchParams }: SharePag
     if (share.entity === "merchant") {
       const showroomQuery = parseShowroomQuery(query);
       if (showroomQuery.q) redirect(showroomSearchPath(share.kind, share.id, showroomQuery));
-      return <MerchantShowroom merchant={share} query={showroomQuery} />;
+      return (
+        <>
+          <ViewBeacon name="storefront_view" merchantId={share.id} />
+          <MerchantShowroom merchant={share} query={showroomQuery} username={share.username} />
+        </>
+      );
     }
-    return <PostDetail post={share} from={typeof query.from === "string" ? query.from : undefined} />;
+    return (
+      <>
+        <ViewBeacon name="product_view" merchantId={share.merchantId} postId={share.id} />
+        <PostDetail post={share} from={typeof query.from === "string" ? query.from : undefined} />
+      </>
+    );
   }
 
   return <ShareDetail share={share} />;

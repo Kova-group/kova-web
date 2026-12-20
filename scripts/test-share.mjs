@@ -35,8 +35,39 @@ function loadShareModules(fetchStub = () => { throw new Error("Unexpected fetch"
   return { data: load("@/lib/share/data"), navigation: load("@/lib/share/navigation"), subdomains: load("@/lib/share/subdomains") };
 }
 
+function loadAnalyticsModule(env = {}) {
+  const filename = resolve("lib/analytics.ts");
+  const source = readFileSync(filename, "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const loadedModule = { exports: {} };
+  const has = (key) => Object.prototype.hasOwnProperty.call(env, key);
+  const context = {
+    module: loadedModule,
+    exports: loadedModule.exports,
+    process: { env: env.processEnv ?? { NEXT_PUBLIC_KOVA_API_BASE_URL: "https://staging.example/api/v1/" } },
+    window: has("window") ? env.window : {},
+    navigator: has("navigator") ? env.navigator : { sendBeacon: () => true },
+    fetch: env.fetch ?? (() => { throw new Error("Unexpected fetch"); }),
+    Blob,
+    Response,
+    URL,
+    URLSearchParams,
+    Uint8Array,
+    queueMicrotask,
+    crypto: globalThis.crypto,
+    console,
+  };
+  runInNewContext(compiled, context, { filename });
+  return loadedModule.exports;
+}
+
+const flushMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 const merchantId = "019e85a3-632f-753b-9121-31c53afa9cb1";
 const postId = "019eee7c-1a65-72cb-abd5-36643c38c2b8";
+const secondPostId = "019eee7c-1a65-72cb-abd5-36643c38c2b9";
 const image = `https://minio.kovadml.com/media/images/${postId}`;
 const video = `https://minio.kovadml.com/media/videos/${postId}`;
 const json = (data, status = 200) => new Response(JSON.stringify({ success: true, data }), {
@@ -48,6 +79,41 @@ const product = {
   media: [image, video, image, "https://example.org/fake.jpg"],
   details: { name: "Phone", price: 30000000, condition: "FAIRLY_USED", quantity: 0 },
 };
+const storefront = {
+  id: merchantId,
+  displayName: "Freddie's Shop",
+  username: "freddie_shop",
+  profilePicture: null,
+  category: "Phones",
+  rating: 4.8,
+  ratingCount: 12,
+  followerCount: 5,
+  dealsCount: 2,
+  isVerified: true,
+  listingsCount: 7,
+};
+const publicListing = {
+  id: postId,
+  slug: "phone-deal",
+  type: "PRODUCT",
+  title: "Phone",
+  description: "Clean phone",
+  thumbnail: image,
+  media: [image, video],
+  category: "Phones",
+  location: "Auchi",
+  details: {
+    kind: "PRODUCT",
+    name: "Phone",
+    price: 1000000,
+    platformFee: 50000,
+    displayPrice: 1050000,
+    platformFeeRatePercent: 5,
+    condition: "FAIRLY_USED",
+    quantity: 2,
+  },
+};
+const mediaHead = () => new Response(null, { status: 200, headers: { "Content-Type": "image/jpeg" } });
 
 test("showroom queries clamp invalid pages and bound searches", () => {
   const { navigation } = loadShareModules();
@@ -96,19 +162,28 @@ test("search and category return links preserve only validated merchant context"
 test("subdomains accept only a single safe username under the trusted root", () => {
   const { subdomains } = loadShareModules();
   assert.equal(subdomains.merchantUsernameFromHost("Freddie.KovaDml.com"), "freddie");
+  assert.equal(subdomains.merchantUsernameFromHost("freddie_shop.kovadml.com"), "freddie_shop");
   assert.equal(subdomains.merchantUsernameFromHost("freddie.kovadml.com.:443"), "freddie");
   assert.equal(subdomains.merchantUsernameFromHost("freddie.localhost:3000", true), "freddie");
   assert.equal(subdomains.merchantUsernameFromHost("freddie.localhost:3000", false), null);
+  assert.equal(subdomains.merchantUsernameFromHost("bad_name.kovadml.com"), "bad_name");
+  assert.equal(subdomains.merchantUsernameFromHost("xn--abc.kovadml.com"), "xn--abc");
   for (const host of [null, "kovadml.com", "www.kovadml.com", "api.kovadml.com", "minio.kovadml.com", "admin.kovadml.com",
+    "kova.kovadml.com", "support.kovadml.com", "ab.kovadml.com", `${"a".repeat(31)}.kovadml.com`,
     "freddie.kovadml.com.evil.example", "a.freddie.kovadml.com", "freddie.vercel.app", "evil.example",
-    "bad_name.kovadml.com", "-freddie.kovadml.com", "freddie-.kovadml.com", "xn--abc.kovadml.com",
+    "-freddie.kovadml.com", "freddie-.kovadml.com", "freddie..kovadml.com",
     "https://freddie.kovadml.com", "evil@freddie.kovadml.com", "freddie.kovadml.com,evil.example"]) {
     assert.equal(subdomains.merchantUsernameFromHost(host), null, host);
   }
-  assert.equal(subdomains.merchantSubdomainUsername("a"), "a");
-  assert.equal(subdomains.merchantSubdomainUsername("a".repeat(63)), "a".repeat(63));
-  for (const username of ["a".repeat(64), "freddie_store", "freddie.store", "freddie store", "@freddie", ""]) {
-    assert.equal(subdomains.merchantSubdomainUsername(username), null);
+  assert.equal(subdomains.merchantSubdomainUsername("freddie"), "freddie");
+  assert.equal(subdomains.merchantSubdomainUsername("  Freddie_Shop  "), "freddie_shop");
+  assert.equal(subdomains.merchantSubdomainUsername("ＦＲＥＤＤＩＥ"), "freddie");
+  assert.equal(subdomains.merchantSubdomainUsername("administered"), "administered");
+  assert.equal(subdomains.merchantSubdomainUsername("a_b"), "a_b");
+  assert.equal(subdomains.merchantSubdomainUsername("a".repeat(30)), "a".repeat(30));
+  for (const username of ["ab", "a".repeat(31), "freddie.store", "freddie store", "@freddie", "-freddie",
+    "freddie-", "1freddie", "www", "api", "admin", "kova", "support", "null", "p", ""]) {
+    assert.equal(subdomains.merchantSubdomainUsername(username), null, username);
   }
 });
 
@@ -119,6 +194,7 @@ test("host rewrites preserve clean showroom, search, category and detail paths w
     assert.equal(subdomains.merchantSubdomainRewrite(host, path), `/merchant-site/freddie${path}`);
     assert.equal(subdomains.merchantSubdomainRewrite("www.kovadml.com", path), null);
   }
+  assert.equal(subdomains.merchantSubdomainRewrite("freddie_shop.kovadml.com", "/search/"), "/merchant-site/freddie_shop/search/");
   for (const path of ["/api/share-media/", "/api/og/share/seller/id/", "/_next/static/chunk.js", "/brand/kova.png", "/privacy/",
     "/.well-known/assetlinks.json", "/.well-known/apple-app-site-association", "/icon.png", "/robots.txt", "/sitemap.xml",
     `/share/seller/${merchantId}/`, "/merchant-site/freddie/", "/search/extra/", "/category/Phones/extra/"]) {
@@ -148,78 +224,240 @@ test("subdomain navigation stays short while ID-bound detail returns stay mercha
   }
 });
 
-test("username lookup uses public search but selects only the exact case-insensitive username", async () => {
+test("storefront profile reads one username endpoint, listings kind and reviews", async () => {
   const requests = [];
-  const { data } = loadShareModules(async (url, options) => {
-    requests.push(url);
-    assert.equal(options.cache, "no-store");
-    assert.equal(options.headers.Authorization, undefined);
-    return json({ data: [
-      { id: "partial", username: "freddie-shop" },
-      { id: "name-only", username: "other", firstname: "Freddie" },
-      { id: merchantId, username: "Freddie" },
-    ], hasNext: false });
+  const { data } = loadShareModules(async (url) => {
+    const raw = String(url);
+    requests.push(raw);
+    if (raw.includes("/merchants/") && raw.includes("/review")) {
+      return json({ reviews: [], merchant: { rating: 4.8, ratingCount: 12 }, total: 0 });
+    }
+    if (raw.includes("/public/storefronts/freddie_shop/listings?page=1&limit=1")) {
+      return json({ data: [publicListing], page: 1, limit: 1, hasNext: false, total: 1 });
+    }
+    if (raw.endsWith("/public/storefronts/freddie_shop")) return json(storefront);
+    throw new Error(`Unexpected request: ${raw}`);
   });
-  const result = await data.findMerchantByUsername("FREDDIE");
+  const result = await data.getStorefront("  FREDDIE_SHOP  ");
   assert.equal(result.status, "ok");
-  assert.equal(result.id, merchantId);
-  assert.equal(requests.length, 1);
-  assert.match(requests[0], /\/public\/merchants\?page=1&limit=50&q=freddie$/);
+  assert.equal(result.merchant.id, merchantId);
+  assert.equal(result.merchant.username, "freddie_shop");
+  assert.equal(result.merchant.handle, "@freddie_shop");
+  assert.equal(result.merchant.title, "Freddie's Shop");
+  assert.equal(result.merchant.kind, "showroom");
+  assert.equal(result.merchant.isVerified, true);
+  assert.equal(result.merchant.eyebrow, "Seller");
+  assert.equal(result.merchant.facts.find((fact) => fact.label === "Posts").value, "7");
+  assert.equal(requests.length, 3);
+  assert.ok(requests.every((url) => !url.includes("/public/merchants?")));
+  assert.equal(requests.filter((url) => url.endsWith("/public/storefronts/freddie_shop")).length, 1);
 });
 
-test("username lookup scans beyond the first page and refuses duplicate owners", async () => {
-  for (const mode of ["later-match", "duplicate", "same-id"]) {
-    const requests = [];
-    const { data } = loadShareModules(async (url) => {
-      requests.push(url);
-      const page = Number(new URL(url).searchParams.get("page"));
-      return json({ data: page === 1
-        ? [{ id: merchantId, username: mode === "later-match" ? "freddie-shop" : "freddie" }]
-        : [{ id: mode === "same-id" ? merchantId : "other-merchant", username: "Freddie" }, { id: "extra", username: null }],
-      hasNext: page === 1 });
-    });
-    const result = await data.findMerchantByUsername("freddie");
-    assert.equal(requests.length, 2);
-    if (mode === "duplicate") assert.equal(result.reason, "ambiguous");
-    else { assert.equal(result.status, "ok"); assert.equal(result.id, mode === "later-match" ? "other-merchant" : merchantId); }
-  }
-});
-
-test("username lookup never fabricates an owner for missing, malformed, partial or exhausted search results", async () => {
-  const missing = loadShareModules(async () => json({ data: [{ id: "partial", username: "freddie-shop" }], hasNext: false }));
-  assert.equal((await missing.data.findMerchantByUsername("freddie")).reason, "not_found");
-  const invalid = loadShareModules();
-  for (const name of ["www", "api", "../bad", "freddie_store", ""]) {
-    assert.equal((await invalid.data.findMerchantByUsername(name)).reason, "invalid");
-  }
-  for (const payload of [{}, { data: "bad", hasNext: false }, { data: [], hasNext: true }, { data: [], hasNext: "false" },
-    { data: [{ id: "../bad", username: "freddie" }], hasNext: false }, { data: [{ id: merchantId, username: 42 }], hasNext: false }]) {
-    const { data } = loadShareModules(async () => json(payload));
-    assert.equal((await data.findMerchantByUsername("freddie")).reason, "error");
-  }
-  for (const mode of ["failure", "repeated", "limit"]) {
-    const { data } = loadShareModules(async (url) => {
-      const page = Number(new URL(url).searchParams.get("page"));
-      if (mode === "failure" && page > 1) return json({}, 503);
-      return json({ data: [{ id: mode === "repeated" ? merchantId : `merchant-${page}`, username: "freddie" }], hasNext: true });
-    });
-    const result = await data.findMerchantByUsername("freddie");
+test("storefront profile rejects mismatched usernames and invalid input before any fetch", async () => {
+  const invalid = loadShareModules(async () => { throw new Error("Must not fetch"); });
+  for (const username of ["www", "ab", "kova", "p", "bad name", "a".repeat(31)]) {
+    const result = await invalid.data.getStorefront(username);
     assert.equal(result.status, "unavailable");
-    assert.equal(result.reason, mode === "limit" ? "ambiguous" : "error");
+    assert.equal(result.reason, "invalid");
   }
-  const bounded = loadShareModules(async (url) => json({ data: [{ id: `merchant-${new URL(url).searchParams.get("page")}`, username: "freddie-shop" }], hasNext: true }));
-  assert.equal((await bounded.data.findMerchantByUsername("freddie")).reason, "error");
+  let calls = 0;
+  const mismatched = loadShareModules(async () => {
+    calls += 1;
+    return json({ ...storefront, username: "other_shop" });
+  });
+  const result = await mismatched.data.getStorefront("freddie_shop");
+  assert.equal(result.status, "unavailable");
+  assert.equal(result.reason, "not_found");
+  assert.equal(calls, 1);
 });
 
-test("username search retries transient public reads once without caching renames", async () => {
-  let calls = 0;
-  let username = "freddie";
-  const { data } = loadShareModules(async () => ++calls === 1 ? json({}, 503) : json({ data: [{ id: merchantId, username }], hasNext: false }));
-  assert.equal((await data.findMerchantByUsername("freddie")).status, "ok");
-  assert.equal(calls, 2);
-  username = "new-name";
-  assert.equal((await data.findMerchantByUsername("freddie")).reason, "not_found");
-  assert.equal(calls, 3);
+test("storefront reads map 400/404/500 without retrying", async () => {
+  for (const [status, reason] of [[400, "invalid"], [422, "invalid"], [404, "not_found"], [410, "not_found"], [500, "error"], [503, "error"]]) {
+    let calls = 0;
+    const { data } = loadShareModules(async () => {
+      calls += 1;
+      return new Response("{}", { status });
+    });
+    const profile = await data.getStorefront("freddie_shop");
+    assert.equal(profile.status, "unavailable");
+    assert.equal(profile.reason, reason);
+    assert.equal(calls, 1);
+    const listing = await data.getStorefrontListing("freddie_shop", "phone-deal");
+    assert.equal(listing.status, "unavailable");
+    assert.equal(listing.reason, reason);
+    assert.equal(calls, 2);
+  }
+  for (const payload of [
+    {},
+    { ...storefront, isVerified: undefined },
+    { ...storefront, username: "BAD NAME" },
+  ]) {
+    const { data } = loadShareModules(async () => json(payload));
+    assert.equal((await data.getStorefront("freddie_shop")).reason, "error");
+  }
+  const malformed = loadShareModules(async () => new Response("not json", { status: 200 }));
+  assert.equal((await malformed.data.getStorefront("freddie_shop")).reason, "error");
+});
+
+test("storefront listing resolves slugs to the real UUID with price breakdown", async () => {
+  const requests = [];
+  const { data } = loadShareModules(async (url, options = {}) => {
+    if (options.method === "HEAD") return mediaHead();
+    const raw = String(url);
+    requests.push(raw);
+    if (raw.endsWith("/public/storefronts/freddie_shop/listings/phone-deal")) {
+      return json({ listing: publicListing, merchant: storefront });
+    }
+    if (raw.includes(`/posts/post/${postId}/review`)) {
+      return json({ reviews: [], page: 1, total: 0 });
+    }
+    throw new Error(`Unexpected request: ${raw}`);
+  });
+  const result = await data.getStorefrontListing("freddie_shop", "phone-deal", "product");
+  assert.equal(result.status, "ok");
+  assert.equal(result.post.id, postId);
+  assert.equal(result.post.kind, "product");
+  assert.equal(result.post.canonicalUrl, `https://www.kovadml.com/share/product/${postId}`);
+  assert.equal(result.post.appUrl, `https://www.kovadml.com/share/product/${postId}`);
+  assert.equal(result.post.price, "₦10,500");
+  assert.equal(result.post.priceNgn, "NGN 10,500");
+  assert.equal(result.post.priceBreakdown.itemPrice, "₦10,000");
+  assert.equal(result.post.priceBreakdown.platformFee, "₦500");
+  assert.equal(result.post.priceBreakdown.total, "₦10,500");
+  assert.equal(result.post.priceBreakdown.feeRatePercent, 5);
+  assert.equal(result.post.priceBreakdown.hasFee, true);
+  assert.equal(result.post.merchantId, merchantId);
+  assert.equal(result.merchant.id, merchantId);
+  assert.equal(result.merchant.username, "freddie_shop");
+  assert.equal(result.merchant.isVerified, true);
+  assert.equal(result.post.image.url, image);
+  assert.equal(result.post.videoCount, 1);
+  assert.equal(requests.filter((url) => url.endsWith("/listings/phone-deal")).length, 1);
+  assert.ok(requests.every((url) => !url.includes("/public/merchants")));
+});
+
+test("storefront listing accepts UUID lookups and enforces merchant ownership and kind", async () => {
+  const requests = [];
+  const { data } = loadShareModules(async (url, options = {}) => {
+    if (options.method === "HEAD") return mediaHead();
+    const raw = String(url);
+    requests.push(raw);
+    if (raw.includes(`/public/storefronts/freddie_shop/listings/${postId}`)) {
+      return json({ listing: publicListing, merchant: storefront });
+    }
+    if (raw.includes("/review")) return json({ reviews: [], page: 1, total: 0 });
+    throw new Error(`Unexpected request: ${raw}`);
+  });
+  const result = await data.getStorefrontListing("freddie_shop", postId);
+  assert.equal(result.status, "ok");
+  assert.equal(result.post.id, postId);
+  assert.equal(result.post.kind, "product");
+  assert.equal(requests.filter((url) => url.includes("/listings/")).length, 1);
+
+  const wrongKind = loadShareModules(async (url, options = {}) => {
+    if (options.method === "HEAD") return mediaHead();
+    return json({ listing: publicListing, merchant: storefront });
+  });
+  const kindResult = await wrongKind.data.getStorefrontListing("freddie_shop", "phone-deal", "property");
+  assert.equal(kindResult.status, "unavailable");
+  assert.equal(kindResult.reason, "not_found");
+
+  let mismatchCalls = 0;
+  const mismatched = loadShareModules(async () => {
+    mismatchCalls += 1;
+    return json({ listing: publicListing, merchant: { ...storefront, username: "other_shop" } });
+  });
+  const mismatchResult = await mismatched.data.getStorefrontListing("freddie_shop", "phone-deal");
+  assert.equal(mismatchResult.status, "unavailable");
+  assert.equal(mismatchResult.reason, "not_found");
+  assert.equal(mismatchCalls, 1);
+
+  const invalid = loadShareModules(async () => { throw new Error("Must not fetch"); });
+  assert.equal((await invalid.data.getStorefrontListing("www", "phone-deal")).reason, "invalid");
+  assert.equal((await invalid.data.getStorefrontListing("freddie_shop", "bad id")).reason, "invalid");
+});
+
+test("storefront listing payloads without fee fields fall back to a plain price", async () => {
+  for (const details of [
+    { kind: "PRODUCT", name: "Phone", price: 1234500, condition: "NEW", quantity: 1 },
+    { kind: "PRODUCT", name: "Phone", price: 1000000, platformFee: 50000, condition: "NEW", quantity: 1 },
+  ]) {
+    const { data } = loadShareModules(async (url, options = {}) => {
+      if (options.method === "HEAD") return mediaHead();
+      const raw = String(url);
+      if (raw.includes("/listings/")) return json({ listing: { ...publicListing, details }, merchant: storefront });
+      if (raw.includes("/review")) return json({ reviews: [], page: 1, total: 0 });
+      throw new Error(`Unexpected request: ${raw}`);
+    });
+    const result = await data.getStorefrontListing("freddie_shop", "phone-deal");
+    assert.equal(result.status, "ok");
+    assert.equal(result.post.priceBreakdown, null);
+    assert.equal(result.post.price, details.price === 1234500 ? "₦12,345" : "₦10,000");
+  }
+});
+
+test("storefront listings feed sends one bounded search request with nullable slugs", async () => {
+  const requests = [];
+  const zeroFee = {
+    ...publicListing,
+    id: secondPostId,
+    slug: null,
+    details: { ...publicListing.details, price: 2000000, platformFee: 0, displayPrice: 2000000, platformFeeRatePercent: 0 },
+  };
+  const { data } = loadShareModules(async (url) => {
+    requests.push(String(url));
+    return json({ data: [publicListing, zeroFee], page: 2, limit: 20, hasNext: true, total: 2 });
+  });
+  const result = await data.getMerchantListings("freddie_shop", 2, " Phone ");
+  assert.equal(result.status, "ok");
+  assert.equal(requests.length, 1);
+  assert.match(requests[0], /\/public\/storefronts\/freddie_shop\/listings\?page=2&limit=20&q=Phone$/);
+  assert.equal(result.posts[0].id, postId);
+  assert.equal(result.posts[0].slug, "phone-deal");
+  assert.equal(result.posts[0].price, "₦10,500");
+  assert.equal(result.posts[0].priceBreakdown.hasFee, true);
+  assert.equal(result.posts[1].slug, null);
+  assert.equal(result.posts[1].price, "₦20,000");
+  assert.equal(result.posts[1].priceBreakdown.hasFee, false);
+  assert.equal(result.hasNext, true);
+  const invalid = loadShareModules(async () => { throw new Error("Must not fetch"); });
+  assert.equal((await invalid.data.getMerchantListings("www")).status, "error");
+});
+
+test("storefront category listings scan the username feed", async () => {
+  const requests = [];
+  const { data } = loadShareModules(async (url) => {
+    requests.push(String(url));
+    const page = Number(new URL(url).searchParams.get("page"));
+    return json({
+      data: page === 1
+        ? Array.from({ length: 50 }, (_, i) => ({ ...publicListing, id: `other-${i}`, category: "Appliances" }))
+        : Array.from({ length: 2 }, (_, i) => ({ ...publicListing, id: `phone-${i}`, category: "Phones" })),
+      hasNext: page === 1,
+    });
+  });
+  const result = await data.getStorefrontCategoryListings("freddie_shop", "Phones", 1, "Phone");
+  assert.equal(result.status, "ok");
+  assert.equal(result.posts.length, 2);
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every((url) => url.includes("/public/storefronts/freddie_shop/listings?") && url.includes("limit=50&q=Phone")));
+});
+
+test("storefront list and detail reads never retry transient failures", async () => {
+  let listCalls = 0;
+  const list = loadShareModules(async () => { listCalls += 1; return json({}, 500); });
+  assert.equal((await list.data.getMerchantListings("freddie_shop")).status, "error");
+  assert.equal(listCalls, 1);
+
+  let detailCalls = 0;
+  const detail = loadShareModules(async () => { detailCalls += 1; return json({}, 503); });
+  assert.equal((await detail.data.getStorefrontListing("freddie_shop", "phone-deal")).reason, "error");
+  assert.equal(detailCalls, 1);
+
+  let scanCalls = 0;
+  const scan = loadShareModules(async () => { scanCalls += 1; return json({}, 503); });
+  assert.equal((await scan.data.getStorefrontCategoryListings("freddie_shop", "Phones")).status, "error");
+  assert.equal(scanCalls, 1);
 });
 
 test("kobo formatting retains fractional amounts", () => {
@@ -228,7 +466,7 @@ test("kobo formatting retains fractional amounts", () => {
   assert.equal(data.formatKobo(12345), "₦123.45");
 });
 
-test("cards use one paginated search request, safe media, and actual quantities", async () => {
+test("legacy cards use one paginated search request, safe media, and actual quantities", async () => {
   const requests = [];
   const { data } = loadShareModules(async (url) => {
     requests.push(url);
@@ -238,7 +476,9 @@ test("cards use one paginated search request, safe media, and actual quantities"
   assert.equal(result.status, "ok");
   assert.equal(requests.length, 1);
   assert.match(requests[0], /page=2&limit=20&q=Phone$/);
+  assert.equal(result.posts[0].slug, null);
   assert.equal(result.posts[0].price, "₦300,000");
+  assert.equal(result.posts[0].priceBreakdown, null);
   assert.equal(result.posts[0].condition, "Fairly Used");
   assert.equal(result.posts[0].quantity, 0);
   assert.equal(result.posts[0].media.length, 2);
@@ -263,7 +503,7 @@ test("empty pages do not perpetuate a stale hasNext value", async () => {
   assert.equal(result.hasNext, false);
 });
 
-test("category pages reach matches after the first upstream page and retain search scope", async () => {
+test("legacy category pages reach matches after the first upstream page and retain search scope", async () => {
   const requests = [];
   const { data } = loadShareModules(async (url) => {
     requests.push(url);
@@ -282,7 +522,7 @@ test("category pages reach matches after the first upstream page and retain sear
   assert.equal(result.posts[0].id, "phone-0");
 });
 
-test("category pagination counts matching posts, not mixed upstream pages", async () => {
+test("legacy category pagination counts matching posts, not mixed upstream pages", async () => {
   const { data } = loadShareModules(async (url) => {
     const page = Number(new URL(url).searchParams.get("page"));
     return json({
@@ -303,7 +543,7 @@ test("category pagination counts matching posts, not mixed upstream pages", asyn
   assert.ok([...first.posts, ...second.posts].every(post => post.category === "Phones"));
 });
 
-test("category scans fail honestly on partial failures, repeated pages, or work limits", async () => {
+test("legacy category scans fail honestly on partial failures, repeated pages, or work limits", async () => {
   for (const mode of ["failure", "repeated", "limit"]) {
     const { data } = loadShareModules(async (url) => {
       const page = Number(new URL(url).searchParams.get("page"));
@@ -317,7 +557,7 @@ test("category scans fail honestly on partial failures, repeated pages, or work 
   assert.equal((await data.getMerchantCategoryPosts(merchantId, " ")).status, "error");
 });
 
-test("merchant reads retry a transient failure once, but never invalid IDs", async () => {
+test("legacy merchant reads retry a transient failure once, but never invalid IDs", async () => {
   let calls = 0;
   const { data } = loadShareModules(async () => ++calls === 1 ? json({}, 503) : json({ data: [], hasNext: false }));
   assert.equal((await data.getMerchantPosts(merchantId)).status, "ok");
@@ -326,7 +566,7 @@ test("merchant reads retry a transient failure once, but never invalid IDs", asy
   assert.equal((await invalid.data.getMerchantPosts("../../bad")).status, "error");
 });
 
-test("post detail failures are not retried or counted twice", async () => {
+test("legacy post detail failures are not retried or counted twice", async () => {
   let calls = 0;
   const { data } = loadShareModules(async () => { calls += 1; return json({}, 503); });
   const result = await data.resolveShare("product", postId);
@@ -334,21 +574,48 @@ test("post detail failures are not retried or counted twice", async () => {
   assert.equal(calls, 1);
 });
 
-test("plan badges match mobile and merchant metadata does not load listings", async () => {
-  for (const [planName, expected] of [["GOLD", "gold"], ["ELITE ANNUALLY", "gold"], ["STANDARD", "blue"], ["BASIC", null]]) {
+test("legacy merchant verification maps any active plan name to isVerified", async () => {
+  for (const [planName, expected] of [["GOLD", true], ["ELITE ANNUALLY", true], ["STANDARD", true], ["BASIC", true], [null, false]]) {
     const requests = [];
     const { data } = loadShareModules(async (url) => {
-      requests.push(url);
-      return json({ username: "merchant", firstname: "Merchant", planName, postCount: 0 });
+      const raw = String(url);
+      requests.push(raw);
+      if (raw.includes("/review")) {
+        return json({ reviews: [], merchant: { rating: 0, ratingCount: 0 }, total: 0 });
+      }
+      return json({ username: "merchant_shop", firstname: "Merchant", planName, postCount: 0 });
     });
     const result = await data.resolveShare("seller", merchantId);
     assert.equal(result.status, "ok");
-    assert.equal(result.verifiedType, expected);
+    assert.equal(result.isVerified, expected);
+    assert.equal(result.username, "merchant_shop");
     // Merchant detail + public reviews (best-effort); never the listings feed.
     assert.equal(requests.length, 2);
     assert.ok(requests.some((url) => url.includes("/review")));
-    assert.ok(requests.every((url) => !url.includes("/posts")));
+    assert.ok(requests.every((url) => !url.includes("/posts") && !url.includes("/public/merchants?")));
   }
+});
+
+test("legacy post detail exposes fee breakdown without double-counting the platform fee", async () => {
+  const { data } = loadShareModules(async (url) => {
+    if (String(url).includes("/review")) return json({ reviews: [], page: 1, total: 0 });
+    return json({
+      ...product,
+      details: {
+        name: "Phone", price: 1000000, platformFee: 50000, displayPrice: 1050000,
+        platformFeeRatePercent: 5, condition: "NEW", quantity: 1,
+      },
+    });
+  });
+  const result = await data.resolveShare("product", postId);
+  assert.equal(result.status, "ok");
+  assert.equal(result.price, "₦10,500");
+  assert.equal(result.priceBreakdown.itemPrice, "₦10,000");
+  assert.equal(result.priceBreakdown.platformFee, "₦500");
+  assert.equal(result.priceBreakdown.total, "₦10,500");
+  assert.equal(result.priceBreakdown.feeRatePercent, 5);
+  assert.equal(result.priceBreakdown.hasFee, true);
+  assert.equal(result.price.includes("₦11,000"), false);
 });
 
 test("video-only details keep real fees, duration and media without invented OG imagery", async () => {
@@ -364,6 +631,7 @@ test("video-only details keep real fees, duration and media without invented OG 
   assert.equal(result.price, "₦100,000 per session");
   assert.equal(result.fees.find((fee) => fee.label === "Agent fee").value, "₦0");
   assert.equal(result.fees.some((fee) => fee.label === "Caution fee"), false);
+  assert.equal(result.priceBreakdown, null);
 });
 
 test("post share carries rating summary and public reviews", async () => {
@@ -432,6 +700,7 @@ test("merchant share carries rating count and public reviews", async () => {
   });
   const result = await data.resolveShare("seller", merchantId);
   assert.equal(result.status, "ok");
+  assert.equal(result.isVerified, true);
   assert.equal(result.ratingAvg, 4.8);
   assert.equal(result.ratingCount, 12);
   assert.equal(result.facts.find((fact) => fact.label === "Rating").value, "4.8 (12 reviews)");
@@ -440,4 +709,272 @@ test("merchant share carries rating count and public reviews", async () => {
   assert.equal(result.reviews.average, 4.8);
   assert.equal(result.reviews.reviews[0].reviewerName, "Funke Adeyemi");
   assert.equal(result.reviews.reviews[0].comment, "Great seller");
+});
+
+test("analytics exports only the web beacon allow-list", () => {
+  const analytics = loadAnalyticsModule();
+  assert.deepEqual(Array.from(analytics.WEB_EVENT_NAMES), [
+    "storefront_view", "product_view", "app_handoff_click", "share_click", "search_submit",
+  ]);
+});
+
+test("analytics sends one text/plain beacon event with web source and platform", async () => {
+  const calls = [];
+  const analytics = loadAnalyticsModule({
+    navigator: {
+      sendBeacon(url, body) {
+        calls.push({ url, body });
+        return true;
+      },
+    },
+    fetch: () => { throw new Error("fetch must not run when sendBeacon succeeds"); },
+  });
+  analytics.trackWebEvent({
+    name: "storefront_view",
+    merchantId,
+    metadata: { surface: "showroom" },
+  });
+  await flushMicrotasks();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://staging.example/api/v1/public/analytics/events");
+  assert.match(calls[0].body.type, /^text\/plain/);
+  const payload = JSON.parse(await calls[0].body.text());
+  assert.deepEqual(Object.keys(payload), ["events"]);
+  assert.equal(payload.events.length, 1);
+  const [event] = payload.events;
+  assert.deepEqual(Object.keys(event).sort(), ["clientEventId", "merchantId", "metadata", "name", "platform", "source"].sort());
+  assert.match(event.clientEventId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(event.name, "storefront_view");
+  assert.equal(event.source, "web");
+  assert.equal(event.platform, "web");
+  assert.equal(event.merchantId, merchantId);
+  assert.deepEqual(event.metadata, { surface: "showroom" });
+
+  const defaultBase = loadAnalyticsModule({
+    processEnv: {},
+    navigator: { sendBeacon: (url) => { calls.push({ url, body: null }); return true; } },
+  });
+  defaultBase.trackWebEvent({ name: "product_view", merchantId, postId });
+  await flushMicrotasks();
+  assert.equal(calls.at(-1).url, "https://api.kovadml.com/api/v1/public/analytics/events");
+});
+
+test("analytics ignores unknown names and invalid IDs", async () => {
+  const calls = [];
+  const analytics = loadAnalyticsModule({
+    navigator: {
+      sendBeacon(url, body) {
+        calls.push(body);
+        return true;
+      },
+    },
+  });
+  analytics.trackWebEvent({ name: "listing_view", merchantId });
+  analytics.trackWebEvent({ name: "order_created", merchantId });
+  analytics.trackWebEvent({ name: "payment_completed", merchantId });
+  await flushMicrotasks();
+  assert.equal(calls.length, 0);
+
+  analytics.trackWebEvent({
+    name: "share_click",
+    merchantId: "../bad",
+    postId: "x".repeat(65),
+    metadata: { channel: "native", surface: "post_detail" },
+  });
+  await flushMicrotasks();
+  assert.equal(calls.length, 1);
+  const payload = JSON.parse(await calls[0].text());
+  assert.equal("merchantId" in payload.events[0], false);
+  assert.equal("postId" in payload.events[0], false);
+  assert.equal(payload.events[0].name, "share_click");
+
+  analytics.trackWebEvent({
+    name: "search_submit",
+    merchantId: "a".repeat(64),
+    metadata: { scope: "storefront" },
+  });
+  await flushMicrotasks();
+  const second = JSON.parse(await calls[1].text()).events[0];
+  assert.equal(second.merchantId, "a".repeat(64));
+  assert.equal(second.name, "search_submit");
+});
+
+test("analytics runs for every allowed web event name", async () => {
+  const calls = [];
+  const analytics = loadAnalyticsModule({
+    navigator: { sendBeacon: (url, body) => { calls.push(body); return true; } },
+  });
+  for (const name of analytics.WEB_EVENT_NAMES) analytics.trackWebEvent({ name, merchantId });
+  await flushMicrotasks();
+  assert.equal(calls.length, 1);
+  const events = JSON.parse(await calls[0].text()).events;
+  assert.deepEqual(events.map((event) => event.name), Array.from(analytics.WEB_EVENT_NAMES));
+  assert.ok(events.every((event) => event.source === "web" && event.platform === "web"));
+  assert.equal(new Set(events.map((event) => event.clientEventId)).size, events.length);
+});
+
+test("analytics metadata strips blocked keys, invalid values, and enforces size bounds", async () => {
+  const analytics = loadAnalyticsModule();
+  assert.equal(analytics.sanitizeAnalyticsMetadata({
+    query: "secret", Q: "secret", search: "secret", email: "a@b.c", phone: "123",
+    phonenumber: "123", password: "pw", token: "jwt", name: "Jane", content: "x", message: "hello",
+    "bad key": "x", ["k".repeat(41)]: "long-key",
+  }), undefined);
+  const clean = JSON.parse(JSON.stringify(analytics.sanitizeAnalyticsMetadata({
+    surface: "  showroom  ",
+    channel: "c".repeat(250),
+    count: 5,
+    flag: false,
+    badNumber: Number.NaN,
+    nested: { a: 1 },
+    list: ["x"],
+  })));
+  assert.deepEqual(clean, { surface: "showroom", channel: "c".repeat(200), count: 5, flag: false });
+
+  const cappedKeys = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`key${index}`, "x".repeat(180)]));
+  const bounded = JSON.parse(JSON.stringify(analytics.sanitizeAnalyticsMetadata(cappedKeys)));
+  assert.ok(Object.keys(bounded).length > 0 && Object.keys(bounded).length <= 10);
+  assert.ok(JSON.stringify(bounded).length <= 1024);
+
+  const calls = [];
+  const sender = loadAnalyticsModule({
+    navigator: { sendBeacon: (url, body) => { calls.push(body); return true; } },
+  });
+  sender.trackWebEvent({
+    name: "search_submit",
+    merchantId,
+    metadata: { scope: "storefront", query: "raw search text", q: "raw", email: "a@b.c" },
+  });
+  await flushMicrotasks();
+  const payloadText = await calls[0].text();
+  assert.equal(payloadText.includes("raw search text"), false);
+  const event = JSON.parse(payloadText).events[0];
+  assert.deepEqual(event.metadata, { scope: "storefront" });
+});
+
+test("analytics batches at most 20 events per beacon and coalesces in a microtask", async () => {
+  const batches = [];
+  const analytics = loadAnalyticsModule({
+    navigator: {
+      sendBeacon(url, body) {
+        batches.push(body);
+        return true;
+      },
+    },
+  });
+  for (let index = 0; index < 25; index += 1) {
+    analytics.trackWebEvent({ name: "share_click", metadata: { index } });
+  }
+  assert.equal(batches.length, 1);
+  assert.equal(JSON.parse(await batches[0].text()).events.length, 20);
+  await flushMicrotasks();
+  assert.equal(batches.length, 2);
+  const second = JSON.parse(await batches[1].text()).events;
+  assert.equal(second.length, 5);
+  assert.deepEqual(second.map((event) => event.metadata.index), [20, 21, 22, 23, 24]);
+
+  const coalesced = [];
+  const secondSender = loadAnalyticsModule({
+    navigator: {
+      sendBeacon(url, body) {
+        coalesced.push(body);
+        return true;
+      },
+    },
+  });
+  secondSender.trackWebEvent({ name: "storefront_view", merchantId });
+  secondSender.trackWebEvent({ name: "product_view", merchantId, postId });
+  assert.equal(coalesced.length, 0);
+  await flushMicrotasks();
+  assert.equal(coalesced.length, 1);
+  assert.equal(JSON.parse(await coalesced[0].text()).events.length, 2);
+});
+
+test("analytics falls back to keepalive fetch without credentials and never retries", async () => {
+  for (const sendBeacon of [() => false, () => { throw new Error("blocked"); }]) {
+    const calls = [];
+    const analytics = loadAnalyticsModule({
+      navigator: { sendBeacon },
+      fetch(url, options) {
+        calls.push({ url, options });
+        return Promise.resolve(new Response("", { status: 500 }));
+      },
+    });
+    analytics.trackWebEvent({
+      name: "app_handoff_click",
+      merchantId,
+      postId,
+      metadata: { surface: "post_detail", target: "android_intent" },
+    });
+    await flushMicrotasks();
+    assert.equal(calls.length, 1);
+    const { url, options } = calls[0];
+    assert.equal(url, "https://staging.example/api/v1/public/analytics/events");
+    assert.equal(options.method, "POST");
+    assert.match(options.headers["Content-Type"], /^text\/plain/);
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.keepalive, true);
+    assert.equal(options.retry, undefined);
+    const payload = JSON.parse(options.body);
+    assert.equal(payload.events[0].name, "app_handoff_click");
+  }
+
+  let rejectingCalls = 0;
+  const rejecting = loadAnalyticsModule({
+    navigator: { sendBeacon: () => false },
+    fetch: () => {
+      rejectingCalls += 1;
+      return Promise.reject(new Error("offline"));
+    },
+  });
+  rejecting.trackWebEvent({ name: "search_submit", merchantId, metadata: { scope: "storefront" } });
+  await flushMicrotasks();
+  assert.equal(rejectingCalls, 1);
+});
+
+test("analytics is a server-side no-op", async () => {
+  const calls = [];
+  const analytics = loadAnalyticsModule({
+    window: undefined,
+    navigator: undefined,
+    fetch: () => { calls.push("fetch"); return Promise.resolve(new Response("")); },
+  });
+  analytics.trackWebEvent({ name: "storefront_view", merchantId });
+  await flushMicrotasks();
+  assert.equal(calls.length, 0);
+});
+
+test("view beacons mount only on resolved legacy www share pages", () => {
+  const read = (path) => readFileSync(resolve(path), "utf8");
+  const subdomain = read("app/merchant-site/[username]/[[...path]]/page.tsx");
+  assert.equal(subdomain.includes("ViewBeacon"), false);
+  assert.equal(subdomain.includes("resolveShare"), false);
+  assert.ok(subdomain.includes("getStorefront"));
+  assert.ok(subdomain.includes("getStorefrontListing"));
+
+  const shareDetail = read("components/ShareDetail.tsx");
+  assert.equal(shareDetail.includes("ViewBeacon"), false);
+  assert.ok(shareDetail.includes("/brand/verified-blue.svg"));
+  assert.equal(shareDetail.includes("verifiedType"), false);
+
+  const detail = read("app/share/[kind]/[id]/page.tsx");
+  assert.ok(detail.includes("<ViewBeacon"));
+  assert.ok(detail.includes('name="product_view"'));
+  assert.ok(detail.includes('name="storefront_view"'));
+  const search = read("app/share/[kind]/[id]/search/page.tsx");
+  assert.ok(search.includes("<ViewBeacon"));
+  assert.ok(search.includes('name="storefront_view"'));
+  const category = read("app/share/[kind]/[id]/category/[category]/page.tsx");
+  assert.ok(category.includes("<ViewBeacon"));
+  assert.ok(category.includes('name="storefront_view"'));
+
+  const showroom = read("components/showroom/MerchantShowroom.tsx");
+  assert.ok(showroom.includes("/brand/verified-blue.svg"));
+  assert.equal(showroom.includes("verifiedType"), false);
+
+  const listings = read("components/showroom/MerchantListings.tsx");
+  assert.ok(listings.includes("getMerchantListings"));
+  assert.ok(listings.includes("getStorefrontCategoryListings"));
+  assert.ok(listings.includes("getMerchantPosts"));
+  assert.ok(listings.includes("merchantSubdomainUsername"));
 });

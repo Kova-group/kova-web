@@ -1,3 +1,6 @@
+"use client";
+
+import { trackWebEvent } from "@/lib/analytics";
 import type { ShareReviewsResult } from "@/lib/share/data";
 import styles from "./Showroom.module.css";
 
@@ -62,15 +65,31 @@ export function ReviewsSection({
   appUrl,
   kindLabel,
   theme,
+  merchantId,
+  postId,
+  surface,
 }: {
   reviews: ShareReviewsResult;
   appUrl: string;
   kindLabel: string;
   theme: "showroom" | "share";
+  merchantId?: string | null;
+  postId?: string | null;
+  surface?: string;
 }) {
   // Fetch failures render nothing: an error must never masquerade as
   // "no reviews yet".
   if (reviews.status === "error") return null;
+
+  const currentSurface = surface ?? (theme === "showroom" ? "showroom" : "share_detail");
+  const trackHandoffLink = (action: "rate" | "report") => {
+    trackWebEvent({
+      name: "app_handoff_click",
+      merchantId,
+      postId,
+      metadata: { surface: currentSurface, target: "app_link", action },
+    });
+  };
 
   const cls = (showroom: string, share: string) => (theme === "showroom" ? styles[showroom] : share);
   const headingId = theme === "showroom" ? "showroom-reviews-title" : "share-reviews-title";
@@ -114,8 +133,8 @@ export function ReviewsSection({
         </ul>
       )}
       <div className={cls("reviewsFooter", "share-reviews__footer")}>
-        <a href={appUrl}>Rate this {kindLabel} in the Kova app</a>
-        <a href={appUrl}>Report this {kindLabel} in the Kova app</a>
+        <a href={appUrl} onClick={() => trackHandoffLink("rate")}>Rate this {kindLabel} in the Kova app</a>
+        <a href={appUrl} onClick={() => trackHandoffLink("report")}>Report this {kindLabel} in the Kova app</a>
       </div>
     </section>
   );

@@ -6623,6 +6623,10 @@ header[id] {
   line-height: 1.2;
 }
 
+.share-detail__breakdown {
+  margin-top: 0.75rem;
+}
+
 .share-detail__meta {
   margin-top: 0.3rem;
   color: var(--muted);

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { ShareDetail } from "@/components/ShareDetail";
+import { ViewBeacon } from "@/components/ViewBeacon";
 import { MerchantSearch } from "@/components/showroom/MerchantBrowse";
 import { resolveShare } from "@/lib/share/data";
 import { buildShareMetadata } from "@/lib/share/metadata";
@@ -28,5 +29,10 @@ export default async function ShowroomSearchPage({ params, searchParams }: Searc
   const [share, query] = await Promise.all([resolveShare(kind, id), searchParams]);
   if (share.status !== "ok") return <ShareDetail share={share} />;
   if (share.entity !== "merchant") notFound();
-  return <MerchantSearch merchant={share} query={parseShowroomQuery(query)} category={parseShowroomCategory(query.category)} />;
+  return (
+    <>
+      <ViewBeacon name="storefront_view" merchantId={share.id} />
+      <MerchantSearch merchant={share} query={parseShowroomQuery(query)} category={parseShowroomCategory(query.category)} username={share.username} />
+    </>
+  );
 }

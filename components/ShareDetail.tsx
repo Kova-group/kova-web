@@ -2,6 +2,7 @@ import { Footer } from "@/components/Footer";
 import { Nav } from "@/components/Nav";
 import { ShareAppLinks } from "@/components/ShareAppLinks";
 import { ShareCta } from "@/components/ShareCta";
+import { PriceBreakdown } from "@/components/showroom/PriceBreakdown";
 import { RatingSummary, ReviewsSection } from "@/components/showroom/ReviewsSection";
 import { ShareImage } from "@/components/ShareImage";
 import type { ShareFact, ShareResolution } from "@/lib/share/data";
@@ -132,12 +133,7 @@ export function ShareDetail({ share }: { share: ShareResolution }) {
   });
 
   if (isProfile) {
-    const verifiedBadge =
-      share.verifiedType === "gold"
-        ? "/brand/verified-gold.svg"
-        : share.verifiedType === "blue"
-          ? "/brand/verified-blue.svg"
-          : null;
+    const verifiedBadge = share.isVerified ? "/brand/verified-blue.svg" : null;
 
     return (
       <Shell>
@@ -193,11 +189,11 @@ export function ShareDetail({ share }: { share: ShareResolution }) {
 
                 <Facts facts={facts} />
 
-                <ReviewsSection reviews={share.reviews} appUrl={share.appUrl} kindLabel="merchant" theme="share" />
+                <ReviewsSection reviews={share.reviews} appUrl={share.appUrl} kindLabel="merchant" theme="share" merchantId={share.id} surface="share_detail" />
               </div>
             </article>
 
-            <ShareCta appUrl={share.appUrl} />
+            <ShareCta appUrl={share.appUrl} merchantId={share.id} surface="share_detail" />
           </div>
         </section>
       </Shell>
@@ -234,6 +230,12 @@ export function ShareDetail({ share }: { share: ShareResolution }) {
                 <p className="share-detail__price">{share.price}</p>
               ) : null}
 
+              {share.priceBreakdown?.hasFee ? (
+                <div className="share-detail__breakdown">
+                  <PriceBreakdown breakdown={share.priceBreakdown} embedded />
+                </div>
+              ) : null}
+
               {share.ratingCount !== null && share.ratingCount > 0 && share.ratingAvg !== null ? (
                 <RatingSummary average={share.ratingAvg} count={share.ratingCount} theme="share" />
               ) : null}
@@ -246,11 +248,11 @@ export function ShareDetail({ share }: { share: ShareResolution }) {
 
               <Facts facts={facts} />
 
-              <ReviewsSection reviews={share.reviews} appUrl={share.appUrl} kindLabel={share.postType === "PROPERTY" ? "listing" : "product"} theme="share" />
+              <ReviewsSection reviews={share.reviews} appUrl={share.appUrl} kindLabel={share.postType === "PROPERTY" ? "listing" : "product"} theme="share" merchantId={share.merchantId} postId={share.id} surface="share_detail" />
             </div>
           </article>
 
-          <ShareCta appUrl={share.appUrl} />
+          <ShareCta appUrl={share.appUrl} merchantId={share.merchantId} postId={share.id} surface="share_detail" />
         </div>
       </section>
     </Shell>

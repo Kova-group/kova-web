@@ -2,23 +2,26 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { trackWebEvent } from "@/lib/analytics";
 import { Icon } from "./Icons";
 import { ListingsSkeleton } from "./LoadingSkeletons";
 import { ShowroomShell } from "./ShowroomShell";
 import styles from "./Showroom.module.css";
 
-export function SearchScreen({ name, category, action, backHref, query, itemLabel, children }: {
+export function SearchScreen({ name, category, action, backHref, query, itemLabel, merchantId, children }: {
   name: string;
   category?: string | null;
   action: string;
   backHref: string;
   query: string;
   itemLabel: "products" | "properties" | "listings";
+  merchantId?: string | null;
   children: ReactNode;
 }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const submittedQueries = useRef(new Set<string>());
   const [search, setSearch] = useState({ draft: query, routeQuery: query, navigations: [] as string[] });
   const [composing, setComposing] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -39,12 +42,21 @@ export function SearchScreen({ name, category, action, backHref, query, itemLabe
   const setDraft = (value: string) => setSearch((state) => ({ ...state, draft: value }));
 
   const navigate = useCallback((value: string) => {
+    const committed = value.trim();
+    if (committed && !submittedQueries.current.has(committed)) {
+      submittedQueries.current.add(committed);
+      trackWebEvent({
+        name: "search_submit",
+        merchantId,
+        metadata: { scope: category ? "category" : "storefront" },
+      });
+    }
     const params = new URLSearchParams();
     if (category) params.set("category", category);
     if (value) params.set("q", value);
     setSearch((state) => ({ ...state, navigations: [...state.navigations, value] }));
     startTransition(() => router.replace(params.size ? `${action}?${params}` : action, { scroll: false }));
-  }, [action, category, router]);
+  }, [action, category, merchantId, router]);
 
   useEffect(() => {
     if (composing || trimmed === query || search.navigations.at(-1) === trimmed) return;

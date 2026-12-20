@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 
 import { Arrow } from "@/components/Nav";
 import { StoreBadges } from "@/components/StoreBadges";
+import { trackWebEvent } from "@/lib/analytics";
 import { androidIntentUrlFor } from "@/lib/share";
 
 type Platform = "android" | "ios" | "other";
@@ -27,7 +28,12 @@ function detectPlatform(): Platform {
 const subscribeToNothing = () => () => {};
 const getServerPlatform = (): Platform => "other";
 
-export function ShareCta({ appUrl }: { appUrl: string | null }) {
+export function ShareCta({ appUrl, merchantId, postId, surface = "share_detail" }: {
+  appUrl: string | null;
+  merchantId?: string | null;
+  postId?: string | null;
+  surface?: string;
+}) {
   const platform = useSyncExternalStore(
     subscribeToNothing,
     detectPlatform,
@@ -51,7 +57,18 @@ export function ShareCta({ appUrl }: { appUrl: string | null }) {
         <StoreBadges className="share-detail__stores" label={null} />
 
         {canOpenApp ? (
-          <a className="share-detail__open" href={androidIntentUrlFor(appUrl)}>
+          <a
+            className="share-detail__open"
+            href={androidIntentUrlFor(appUrl)}
+            onClick={() => {
+              trackWebEvent({
+                name: "app_handoff_click",
+                merchantId,
+                postId,
+                metadata: { surface, target: "android_intent" },
+              });
+            }}
+          >
             Already installed? Open on Kova
             <Arrow />
           </a>

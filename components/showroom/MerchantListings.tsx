@@ -1,22 +1,37 @@
 import Link from "next/link";
 
-import { getMerchantCategoryPosts, getMerchantPosts, merchantPostCategory, type MerchantPost, type ResolvedMerchantShare } from "@/lib/share/data";
+import {
+  getMerchantCategoryPosts,
+  getMerchantListings,
+  getMerchantPosts,
+  getStorefrontCategoryListings,
+  merchantPostCategory,
+  type MerchantPost,
+  type ResolvedMerchantShare,
+} from "@/lib/share/data";
 import { showroomCategoryPath, showroomPath, showroomSearchPath, type ShowroomQuery } from "@/lib/share/navigation";
+import { merchantSubdomainUsername } from "@/lib/share/subdomains";
 import { Icon } from "./Icons";
 import { ListingImage } from "./ListingImage";
 import { ListingShelf } from "./ListingShelf";
 import styles from "./Showroom.module.css";
 
-export async function MerchantListings({ merchant, query, view = "showroom", category, basePath }: {
+export async function MerchantListings({ merchant, query, view = "showroom", category, basePath, username }: {
   merchant: ResolvedMerchantShare;
   query: ShowroomQuery;
   view?: "showroom" | "search" | "category";
   category?: string | null;
   basePath?: "/";
+  username?: string | null;
 }) {
+  const storefrontUsername = merchantSubdomainUsername(username ?? merchant.username);
   const result = category
-    ? await getMerchantCategoryPosts(merchant.id, category, query.page, query.q)
-    : await getMerchantPosts(merchant.id, query.page, query.q);
+    ? storefrontUsername
+      ? await getStorefrontCategoryListings(storefrontUsername, category, query.page, query.q)
+      : await getMerchantCategoryPosts(merchant.id, category, query.page, query.q)
+    : storefrontUsername
+      ? await getMerchantListings(storefrontUsername, query.page, query.q)
+      : await getMerchantPosts(merchant.id, query.page, query.q);
   const showroomHref = showroomPath(merchant.kind, merchant.id, undefined, basePath);
   const makePagePath = (page: number, pathBase?: "/") => view === "search"
     ? showroomSearchPath(merchant.kind, merchant.id, { ...query, page }, category, pathBase)
@@ -80,6 +95,9 @@ function ListingCard({ post, returnPath }: { post: MerchantPost; returnPath: str
       <div className={styles.cardBody}>
         <h3>{post.title}</h3>
         {post.price ? <p className={styles.cardPrice}>{post.price}{post.period ? <span> {post.period}</span> : null}</p> : null}
+        {post.type === "PRODUCT" && post.priceBreakdown?.hasFee ? (
+          <p className={styles.cardFeeNote}>incl. {post.priceBreakdown.platformFee} platform fee</p>
+        ) : null}
         <p className={styles.cardMeta}>{post.type === "PROPERTY" ? [post.listingType, post.location].filter(Boolean).join(" · ") : [post.condition, post.location].filter(Boolean).join(" · ")}</p>
       </div>
     </Link>

@@ -13,10 +13,10 @@ import { ShowroomShell } from "./ShowroomShell";
 import { ListingsSkeleton } from "./LoadingSkeletons";
 import styles from "./Showroom.module.css";
 
-export function MerchantShowroom({ merchant, query, basePath }: { merchant: ResolvedMerchantShare; query: ShowroomQuery; basePath?: "/" }) {
+export function MerchantShowroom({ merchant, query, basePath, username }: { merchant: ResolvedMerchantShare; query: ShowroomQuery; basePath?: "/"; username?: string | null }) {
   const displayName = merchant.handle || merchant.title;
   const initials = merchant.title.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
-  const badge = merchant.verifiedType ? `/brand/verified-${merchant.verifiedType}.svg` : null;
+  const badge = merchant.isVerified ? "/brand/verified-blue.svg" : null;
 
   return (
     <ShowroomShell name={displayName}>
@@ -27,7 +27,7 @@ export function MerchantShowroom({ merchant, query, basePath }: { merchant: Reso
         </div>
         <div className={styles.avatar}>
           <ListingImage src={merchant.image?.url ?? null} alt={merchant.title} avatar initials={initials} eager />
-          {badge ? <img className={styles.verifiedBadge} src={badge} alt={`${merchant.verifiedType === "gold" ? "Gold" : "Blue"} verified merchant`} width="25" height="25" /> : null}
+          {badge ? <img className={styles.verifiedBadge} src={badge} alt="Verified merchant" width="25" height="25" /> : null}
         </div>
         <h1 id="showroom-name" className={styles.profileName}>{displayName}</h1>
         <p className={styles.profileCategory}>{merchant.category || merchant.eyebrow}</p>
@@ -38,11 +38,11 @@ export function MerchantShowroom({ merchant, query, basePath }: { merchant: Reso
 
       <section className={styles.catalogue} aria-label="Showroom listings">
         <Suspense key={query.page} fallback={<ListingsSkeleton />}>
-          <MerchantListings merchant={merchant} query={query} basePath={basePath} />
+          <MerchantListings merchant={merchant} query={query} basePath={basePath} username={username ?? merchant.username} />
         </Suspense>
       </section>
-      <ReviewsSection reviews={merchant.reviews} appUrl={merchant.appUrl} kindLabel="merchant" theme="showroom" />
-      <div className={styles.handoffWrap}><AppHandoff appUrl={merchant.appUrl} /></div>
+      <ReviewsSection reviews={merchant.reviews} appUrl={merchant.appUrl} kindLabel="merchant" theme="showroom" merchantId={merchant.id} surface="showroom" />
+      <div className={styles.handoffWrap}><AppHandoff appUrl={merchant.appUrl} merchantId={merchant.id} surface="showroom" /></div>
     </ShowroomShell>
   );
 }

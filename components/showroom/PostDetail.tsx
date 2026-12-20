@@ -3,6 +3,7 @@ import type { ResolvedPostShare } from "@/lib/share/data";
 import { showroomPath, showroomReturnPath } from "@/lib/share/navigation";
 import { AppHandoff } from "./AppHandoff";
 import { MediaGallery } from "./MediaGallery";
+import { PriceBreakdown } from "./PriceBreakdown";
 import { ShareButton } from "./ShareButton";
 import { ShowroomShell } from "./ShowroomShell";
 import { CaptureButton } from "./CaptureButton";
@@ -23,10 +24,11 @@ export function PostDetail({ post, from, basePath }: { post: ResolvedPostShare; 
         <div className={styles.detailSheet}>
           <div className={styles.detailTopline}>
             <span className={styles.categoryPill}>{post.category || post.eyebrow}</span>
-            <ShareButton url={post.canonicalUrl} title={post.title} />
+            <ShareButton url={post.canonicalUrl} title={post.title} merchantId={post.merchantId} postId={post.id} surface="post_detail" />
           </div>
           <h1 className={styles.detailTitle}>{post.title}</h1>
           {post.price ? <p className={styles.detailPrice}>{post.price}</p> : null}
+          <PriceBreakdown breakdown={post.priceBreakdown} />
           {post.ratingCount !== null && post.ratingCount > 0 && post.ratingAvg !== null ? (
             <RatingSummary average={post.ratingAvg} count={post.ratingCount} theme="showroom" />
           ) : null}
@@ -40,9 +42,9 @@ export function PostDetail({ post, from, basePath }: { post: ResolvedPostShare; 
           {!isProduct && post.fees.length > 0 ? <section className={styles.detailSection}><h2>Fees at a glance</h2><dl className={`${styles.infoGrid} ${styles.feeGrid}`}>{post.fees.map((fee) => <div key={fee.label}><dt>{fee.label}</dt><dd>{fee.value}</dd></div>)}</dl></section> : null}
           {!isProduct && post.rentForTwo ? <p className={styles.twoYearRent}><span>Rent for two</span><strong>{post.rentForTwo}</strong></p> : null}
           {post.amenities.length > 0 ? <section className={styles.detailSection}><h2>Amenities</h2><ul className={styles.amenities}>{post.amenities.map((amenity, index) => <li key={`${amenity}-${index}`}>{amenity}</li>)}</ul></section> : null}
-          <ReviewsSection reviews={post.reviews} appUrl={post.appUrl} kindLabel={post.postType === "PROPERTY" ? "listing" : "product"} theme="showroom" />
+          <ReviewsSection reviews={post.reviews} appUrl={post.appUrl} kindLabel={post.postType === "PROPERTY" ? "listing" : "product"} theme="showroom" merchantId={post.merchantId} postId={post.id} surface="post_detail" />
           <div className={styles.detailCapture}><CaptureButton key={post.id} post={post} /></div>
-          <AppHandoff appUrl={post.appUrl} compact />
+          <AppHandoff appUrl={post.appUrl} compact merchantId={post.merchantId} postId={post.id} surface="post_detail" />
         </div>
       </article>
     </ShowroomShell>

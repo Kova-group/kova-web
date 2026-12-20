@@ -4,26 +4,97 @@ import { parseShowroomCategorySegment } from "@/lib/share/navigation";
 export const MERCHANT_SUBDOMAIN_ROOT = "kovadml.com";
 export const MERCHANT_SUBDOMAIN_ROUTE = "/merchant-site";
 
-// Infrastructure and first-party product hosts must never become showrooms.
-const reserved = new Set([
-  "www", "api", "minio", "admin", "app", "apps", "auth", "assets", "cdn",
-  "static", "media", "mail", "email", "smtp", "imap", "pop", "webmail",
-  "support", "help", "docs", "status", "dev", "staging", "preview", "test",
-  "localhost", "ns1", "ns2", "ftp", "autoconfig", "autodiscover",
-]);
+/**
+ * Mirrors the single source of truth in kova-backend `src/shared/storefront.ts`
+ * (`RESERVED_USERNAME_CATEGORIES`). Reserved names are matched after NFKC
+ * normalization, trimming and lowercasing.
+ */
+export const RESERVED_USERNAME_CATEGORIES = {
+  infrastructure: [
+    "www", "www1", "www2", "www3", "root", "localhost", "local", "internal",
+    "intranet", "system", "server", "gateway", "proxy", "cdn", "dns", "ns",
+    "ns1", "ns2", "ns3", "mx", "mx1", "mail", "webmail", "smtp", "imap", "pop",
+    "ftp", "sftp", "ssh", "vpn", "hostmaster", "postmaster", "webmaster",
+    "minio",
+  ],
+  applicationApi: [
+    "api", "api1", "api2", "app", "apps", "web", "webapp", "backend",
+    "frontend", "graphql", "rpc", "webhook", "webhooks", "socket", "ws",
+    "wss", "developer", "developers", "docs", "documentation", "swagger",
+    "sandbox", "debug", "metrics", "health", "status",
+  ],
+  authenticationIdentity: [
+    "auth", "oauth", "oauth2", "sso", "login", "signin", "sign-in", "logout",
+    "signout", "signup", "sign-up", "register", "registration", "account",
+    "accounts", "user", "users", "profile", "profiles", "session", "sessions",
+    "token", "tokens", "password", "reset", "verify", "verification", "mfa",
+    "otp", "credentials", "identity",
+  ],
+  administrationManagement: [
+    "admin", "admin1", "admin2", "administrator", "admins", "superadmin",
+    "super-admin", "sysadmin", "dashboard", "console", "panel", "control",
+    "control-panel", "manage", "management", "settings", "config",
+    "configuration", "billing", "checkout", "cart", "orders", "payments",
+    "payment", "transactions", "wallet", "wallets", "analytics", "reports",
+    "finance", "backoffice", "workspace", "moderation", "audit", "compliance",
+  ],
+  supportCommunications: [
+    "support", "help", "helpdesk", "contact", "about", "info", "feedback",
+    "security", "privacy", "legal", "terms", "abuse", "trust", "safety",
+    "press", "media", "careers", "jobs", "partners", "community",
+    "newsletter", "noreply", "no-reply", "donotreply", "do-not-reply",
+  ],
+  developmentDeployment: [
+    "dev", "development", "devops", "ops", "test", "testing", "qa", "uat",
+    "stage", "staging", "preprod", "pre-production", "prod", "production",
+    "beta", "alpha", "preview", "demo", "example", "sample", "prototype",
+    "canary", "build", "deploy", "deployment", "ci", "cd", "git", "github",
+    "gitlab", "jenkins", "docker", "kubernetes",
+  ],
+  staticTechnicalRoutes: [
+    "static", "assets", "asset", "images", "image", "img", "uploads",
+    "upload", "files", "file", "downloads", "download", "storage", "public",
+    "private", "fonts", "scripts", "styles", "favicon", "robots", "sitemap",
+    "well-known", "acme-challenge", "autoconfig", "autodiscover", "mta-sts",
+    "dmarc",
+  ],
+  brandProtection: [
+    "kova", "kovadml", "kova-dml", "kovaweb", "kova-web", "kovaapp",
+    "kova-app", "kova-mobile", "official", "team-kova", "kova-support",
+    "kova-admin", "kova-security", "kova-api", "kova-status",
+  ],
+  ambiguousSpecial: [
+    "null", "undefined", "unknown", "default", "anonymous", "guest",
+    "everyone", "all", "me", "self", "invalid", "localdomain",
+  ],
+  routePrefixes: ["p"],
+} as const;
 
-/** A username must already fit a single DNS label; never invent a lossy slug. */
+export const RESERVED_USERNAMES: ReadonlySet<string> = new Set(
+  Object.values(RESERVED_USERNAME_CATEGORIES).flat(),
+);
+
+// Backend rule: 3-30 characters, starts with a letter, ends alphanumeric,
+// letters/digits/hyphens/underscores only.
+const USERNAME_PATTERN = /^[a-z][a-z0-9_-]{1,28}[a-z0-9]$/;
+
+/** Canonical form: NFKC-normalized, trimmed and lowercased. */
+export function normalizeMerchantUsername(value: string): string {
+  return value.normalize("NFKC").trim().toLowerCase();
+}
+
+/** A username must already fit a single DNS label and backend policy. */
 export function merchantSubdomainUsername(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const username = value.trim().toLowerCase();
-  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(username)
-    && !username.startsWith("xn--") && !reserved.has(username)
-    ? username : null;
+  const username = normalizeMerchantUsername(value);
+  return USERNAME_PATTERN.test(username) && !RESERVED_USERNAMES.has(username)
+    ? username
+    : null;
 }
 
 /** Read the actual Host, not a caller-supplied forwarded-host header. */
 export function merchantUsernameFromHost(host: string | null, allowLocalhost = process.env.NODE_ENV !== "production"): string | null {
-  if (!host || !/^[a-z0-9.-]+(?::[0-9]{1,5})?$/i.test(host)) return null;
+  if (!host || !/^[a-z0-9._-]+(?::[0-9]{1,5})?$/i.test(host)) return null;
   const hostname = host.toLowerCase().replace(/:[0-9]+$/, "").replace(/\.$/, "");
   const roots = allowLocalhost ? [MERCHANT_SUBDOMAIN_ROOT, "localhost"] : [MERCHANT_SUBDOMAIN_ROOT];
   for (const root of roots) {
