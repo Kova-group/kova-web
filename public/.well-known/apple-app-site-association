@@ -1,0 +1,17 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "KOVA9TEAM1.com.kovamarketplace.app",
+        "paths": [
+          "/product/*",
+          "/app/product/*",
+          "/app/continue",
+          "/store/*",
+          "/category/*"
+        ]
+      }
+    ]
+  }
+}
