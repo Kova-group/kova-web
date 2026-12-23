@@ -3,7 +3,6 @@ import type { ResolvedPostShare } from "@/lib/share/data";
 import { showroomPath, showroomReturnPath } from "@/lib/share/navigation";
 import { AppHandoff } from "./AppHandoff";
 import { MediaGallery } from "./MediaGallery";
-import { PriceBreakdown } from "./PriceBreakdown";
 import { ShareButton } from "./ShareButton";
 import { ShowroomShell } from "./ShowroomShell";
 import { CaptureButton } from "./CaptureButton";
@@ -27,7 +26,6 @@ export function PostDetail({ post, from, basePath }: { post: ResolvedPostShare; 
           </div>
           <h1 className={styles.detailTitle}>{post.title}</h1>
           {post.price ? <p className={styles.detailPrice}>{post.price}</p> : null}
-          <PriceBreakdown breakdown={post.priceBreakdown} />
           {post.location || post.listingType ? <p className={styles.detailLocation}>{[post.listingType, post.location].filter(Boolean).join(" · ")}</p> : null}
           {unavailable ? <p className={styles.stockNotice}>This item is currently unavailable.</p> : null}
           {post.description ? <section className={styles.detailSection}><h2>About this listing</h2><p className={styles.description}>{post.description}</p></section> : null}

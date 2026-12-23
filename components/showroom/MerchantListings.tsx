@@ -95,9 +95,6 @@ function ListingCard({ post, returnPath }: { post: MerchantPost; returnPath: str
       <div className={styles.cardBody}>
         <h3>{post.title}</h3>
         {post.price ? <p className={styles.cardPrice}>{post.price}{post.period ? <span> {post.period}</span> : null}</p> : null}
-        {post.type === "PRODUCT" && post.priceBreakdown?.hasFee ? (
-          <p className={styles.cardFeeNote}>incl. {post.priceBreakdown.platformFee} platform fee</p>
-        ) : null}
         <p className={styles.cardMeta}>{post.type === "PROPERTY" ? [post.listingType, post.location].filter(Boolean).join(" · ") : [post.condition, post.location].filter(Boolean).join(" · ")}</p>
       </div>
     </Link>

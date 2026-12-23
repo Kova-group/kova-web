@@ -2,7 +2,6 @@ import { Footer } from "@/components/Footer";
 import { Nav } from "@/components/Nav";
 import { ShareAppLinks } from "@/components/ShareAppLinks";
 import { ShareCta } from "@/components/ShareCta";
-import { PriceBreakdown } from "@/components/showroom/PriceBreakdown";
 import { ShareImage } from "@/components/ShareImage";
 import type { ShareFact, ShareResolution } from "@/lib/share/data";
 import { showroomPath } from "@/lib/share/navigation";
@@ -225,12 +224,6 @@ export function ShareDetail({ share }: { share: ShareResolution }) {
 
               {share.price ? (
                 <p className="share-detail__price">{share.price}</p>
-              ) : null}
-
-              {share.priceBreakdown?.hasFee ? (
-                <div className="share-detail__breakdown">
-                  <PriceBreakdown breakdown={share.priceBreakdown} embedded />
-                </div>
               ) : null}
 
               {meta ? <p className="share-detail__meta">{meta}</p> : null}
