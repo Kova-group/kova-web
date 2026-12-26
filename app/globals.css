@@ -3146,6 +3146,7 @@ header[id] {
 
 .product__body {
   padding: 1rem 1.1rem 1.25rem;
+  min-width: 0;
 }
 
 .product__category {
@@ -3160,6 +3161,9 @@ header[id] {
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .product__price {

@@ -2,11 +2,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { site } from "@/lib/site";
+import type { ShareAccountRole } from "@/lib/share/messages";
 import { Icon } from "./Icons";
 import { ProfileLinkContextMenu } from "./ProfileLinkContextMenu";
 import styles from "./Showroom.module.css";
 
-export function ShowroomShell({ children, backHref, backLabel = "Back to showroom", name, pendingBack = false, backIconOnly = false, searchPage = false, profilePage = false, headerContent }: {
+export function ShowroomShell({ children, backHref, backLabel = "Back to showroom", name, pendingBack = false, backIconOnly = false, searchPage = false, profilePage = false, profileAccountRole, profileUrl, headerContent }: {
   children: ReactNode;
   backHref?: string;
   backLabel?: string;
@@ -15,6 +16,8 @@ export function ShowroomShell({ children, backHref, backLabel = "Back to showroo
   backIconOnly?: boolean;
   searchPage?: boolean;
   profilePage?: boolean;
+  profileAccountRole?: ShareAccountRole;
+  profileUrl?: string;
   headerContent?: ReactNode;
 }) {
   return (
@@ -43,7 +46,7 @@ export function ShowroomShell({ children, backHref, backLabel = "Back to showroo
         <span>{name || "Kova showroom"}</span>
         <Link href={site.url} className={styles.powered}>Powered by <img src="/brand/kova-logo-main.svg" alt="Kova" width="55" height="13" /></Link>
       </footer>
-      {profilePage ? <ProfileLinkContextMenu /> : null}
+      {profilePage ? <ProfileLinkContextMenu accountRole={profileAccountRole} profileUrl={profileUrl} /> : null}
     </div>
   );
 }

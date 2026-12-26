@@ -51,6 +51,9 @@ export type ShareImage = {
   alt: string;
   /** Avatars get a different treatment on the landing page and OG card. */
   isAvatar: boolean;
+  /** Natural image dimensions when known (preserves original orientation in OG tags). */
+  width?: number;
+  height?: number;
 };
 
 /** Formatted buyer-facing price breakdown for PRODUCT listings. */
@@ -90,6 +93,8 @@ export type ResolvedPostShare = ResolvedBase & {
   postType: "PRODUCT" | "PROPERTY";
   handle: null;
   merchantId: string | null;
+  merchantUsername: string | null;
+  merchantAvatarUrl: string | null;
   media: ListingMedia[];
   category: string | null;
   location: string | null;
@@ -410,6 +415,111 @@ async function selectAvatar(raw: unknown): Promise<string | null> {
   return (await probeMedia(url)) === "image" ? url : null;
 }
 
+/**
+ * Minimal pure-JS header parser for PNG, JPEG, and WebP dimensions.
+ * Keeps `lib/share/data.ts` dependency-free (no `sharp` import).
+ */
+function parseImageDimensions(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes.byteLength < 24) return null;
+  // PNG: signature + IHDR chunk
+  if (
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const width = view.getUint32(16, false);
+    const height = view.getUint32(20, false);
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+  // JPEG: scan SOF0/SOF1/SOF2 markers
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 9 < bytes.byteLength) {
+      if (bytes[offset] !== 0xff) break;
+      const marker = bytes[offset + 1];
+      offset += 2;
+      if (marker === 0xd8 || marker === 0xd9) continue;
+      if (marker === 0xda) break;
+      const length = (bytes[offset] << 8) | bytes[offset + 1];
+      if (length < 2 || offset + length > bytes.byteLength) break;
+      if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+        const height = (bytes[offset + 3] << 8) | bytes[offset + 4];
+        const width = (bytes[offset + 5] << 8) | bytes[offset + 6];
+        return width > 0 && height > 0 ? { width, height } : null;
+      }
+      offset += length;
+    }
+    return null;
+  }
+  // WebP: RIFF....WEBP
+  if (
+    bytes.byteLength >= 30 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) {
+    const chunk = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (chunk === "VP8X" && bytes.byteLength >= 30) {
+      const width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
+      const height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
+      return width > 0 && height > 0 ? { width, height } : null;
+    }
+    if (chunk === "VP8L" && bytes.byteLength >= 25) {
+      const bits = view.getUint32(21, true);
+      const width = (bits & 0x3fff) + 1;
+      const height = ((bits >> 14) & 0x3fff) + 1;
+      return width > 0 && height > 0 ? { width, height } : null;
+    }
+    if (chunk === "VP8 " && bytes.byteLength >= 30) {
+      const width = view.getUint16(26, true) & 0x3fff;
+      const height = view.getUint16(28, true) & 0x3fff;
+      return width > 0 && height > 0 ? { width, height } : null;
+    }
+  }
+  return null;
+}
+
+async function probeImageDimensions(url: string): Promise<{ width: number; height: number } | null> {
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        "User-Agent": USER_AGENT,
+        Accept: "image/*",
+        Range: "bytes=0-65535",
+      },
+      signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS),
+      next: { revalidate: 3600 },
+    });
+    if (!response.ok || !response.body) {
+      await response.body?.cancel();
+      return null;
+    }
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (total < 65536) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.byteLength;
+    }
+    await reader.cancel().catch(() => {});
+    const merged = new Uint8Array(Math.min(total, 65536));
+    let offset = 0;
+    for (const chunk of chunks) {
+      const remaining = merged.byteLength - offset;
+      if (remaining <= 0) break;
+      const slice = chunk.byteLength > remaining ? chunk.subarray(0, remaining) : chunk;
+      merged.set(slice, offset);
+      offset += slice.byteLength;
+    }
+    return parseImageDimensions(merged);
+  } catch {
+    return null;
+  }
+}
+
 async function fetchApi(path: string, retry = true): Promise<ApiResult> {
   try {
     const response = await fetch(`${API_BASE}${path}`, {
@@ -655,6 +765,8 @@ function buildPostShare(
     canonicalUrl: string;
     appUrlId: string;
     merchantId: string | null;
+    merchantUsername?: string | null;
+    merchantAvatarUrl?: string | null;
     imageUrl: string | null;
     videoCount: number;
   },
@@ -672,7 +784,21 @@ function buildPostShare(
       ? `${formatKobo(post.priceKobo, "NGN ")}${duration ? ` ${duration}` : ""}`
       : null;
 
-  const metaDescription = metaDescriptionForPost(post, price);
+  const merchantUsername = opts.merchantUsername?.trim() || null;
+  const merchantHandle = merchantUsername ? `@${merchantUsername.replace(/^@+/, "")}` : null;
+  const propertyType = post.category || post.name;
+  // STRICT PRIVACY: Properties include property type + agent's @username (never full name).
+  const metaTitle =
+    post.type === "PROPERTY"
+      ? [propertyType, merchantHandle].filter(Boolean).join(" · ")
+      : price
+        ? `${post.name} · ${price}`
+        : post.name;
+  const metaDescription =
+    post.type === "PROPERTY"
+      ? (oneLine(post.description, 220) ??
+        [propertyType, price, post.location, merchantHandle].filter(Boolean).join(" · ") + ".")
+      : metaDescriptionForPost(post, price);
   const facts = postFacts(post);
 
   return {
@@ -683,13 +809,13 @@ function buildPostShare(
     canonicalUrl: opts.canonicalUrl,
     appUrl,
     title: post.name,
-    metaTitle: price ? `${post.name} · ${price}` : post.name,
+    metaTitle,
     description: post.description,
     metaDescription,
     image: opts.imageUrl
       ? {
           url: opts.imageUrl,
-          alt: `${post.name} on Kova`,
+          alt: `${post.type === "PROPERTY" ? propertyType : post.name} on Kova`,
           isAvatar: false,
         }
       : null,
@@ -702,6 +828,8 @@ function buildPostShare(
     postType: post.type,
     handle: null,
     merchantId: opts.merchantId,
+    merchantUsername: merchantUsername ? merchantUsername.replace(/^@+/, "") : null,
+    merchantAvatarUrl: opts.merchantAvatarUrl ?? null,
     media: listingMedia(post.media),
     category: post.category,
     location: post.location,
@@ -718,6 +846,25 @@ function buildPostShare(
   };
 }
 
+/**
+ * Safely fetches public username and avatar URL only (never full name) for
+ * listing share metadata and Capture cards.
+ */
+async function fetchPostOwnerPreview(
+  merchantId: string | null,
+): Promise<{ username: string | null; avatarUrl: string | null }> {
+  if (!merchantId || !isSafeShareId(merchantId)) {
+    return { username: null, avatarUrl: null };
+  }
+  const result = await fetchApi(`/public/merchants/${encodeURIComponent(merchantId)}`);
+  if (result.kind !== "ok") return { username: null, avatarUrl: null };
+  const data = responseData(result.body);
+  if (!data) return { username: null, avatarUrl: null };
+  const username = oneLine(data.username, 80);
+  const avatarUrl = trustedMediaUrl(data.profilePicture);
+  return { username, avatarUrl };
+}
+
 async function resolvePostShare(
   kind: ShareKind,
   id: string,
@@ -731,7 +878,10 @@ async function resolvePostShare(
   const post = parsePost(responseData(result.body));
   if (!post) return unavailable(kind, id, canonicalUrl, "error");
 
-  const { imageUrl, videoCount } = await selectMedia(post.media);
+  const [{ imageUrl, videoCount }, owner] = await Promise.all([
+    selectMedia(post.media),
+    fetchPostOwnerPreview(post.merchantId),
+  ]);
 
   return buildPostShare(post, {
     kind,
@@ -739,6 +889,8 @@ async function resolvePostShare(
     canonicalUrl,
     appUrlId: id,
     merchantId: post.merchantId,
+    merchantUsername: owner.username,
+    merchantAvatarUrl: owner.avatarUrl,
     imageUrl,
     videoCount,
   });
@@ -904,6 +1056,7 @@ async function buildMerchantShare(
   },
 ): Promise<ResolvedMerchantShare> {
   const avatar = await selectAvatar(merchant.profilePicture);
+  const avatarDimensions = avatar ? await probeImageDimensions(avatar) : null;
   const facts: ShareFact[] = [];
   const push = (label: string, value: string | null) => {
     if (value) facts.push({ label, value });
@@ -927,9 +1080,18 @@ async function buildMerchantShare(
   // cards must never expose a user's registered full name (displayName/first/last).
   const publicLabel = publicProfileLabel(handle, opts.appKind);
   const offerSummary = defaultOfferSummary(merchant.category, opts.appKind, merchant.bio);
-  const metaTitle = merchant.category ? `${publicLabel} · ${merchant.category}` : publicLabel;
-  const metaDescription = [publicLabel, merchant.category, offerSummary]
-    .filter((part, idx, arr): part is string => Boolean(part) && arr.indexOf(part) === idx)
+  const safePostCount = merchant.postCount !== null ? Math.max(0, Math.trunc(merchant.postCount)) : null;
+  const safeFollowerCount = merchant.followerCount !== null ? Math.max(0, Math.trunc(merchant.followerCount)) : null;
+  const itemNoun = opts.appKind === "agent" ? "listing" : "product";
+  const countLabel = safePostCount !== null
+    ? `${safePostCount} ${itemNoun}${safePostCount === 1 ? "" : "s"}`
+    : null;
+  const followersLabel = safeFollowerCount !== null
+    ? `${safeFollowerCount} follower${safeFollowerCount === 1 ? "" : "s"}`
+    : null;
+  const metaTitle = publicLabel;
+  const metaDescription = [publicLabel, countLabel, followersLabel]
+    .filter((part): part is string => Boolean(part))
     .join(" · ");
 
   const appUrl = opts.appKind
@@ -958,6 +1120,7 @@ async function buildMerchantShare(
           url: avatar,
           alt: `${publicLabel} on Kova`,
           isAvatar: true,
+          ...(avatarDimensions ?? {}),
         }
       : null,
     videoCount: 0,
@@ -1104,6 +1267,8 @@ export const getStorefrontListing = cache(
       canonicalUrl: shareUrl(canonicalKind, listing.id),
       appUrlId: listing.id,
       merchantId: merchant.id,
+      merchantUsername: merchant.username,
+      merchantAvatarUrl: trustedMediaUrl(merchant.profilePicture),
       imageUrl,
       videoCount,
     });

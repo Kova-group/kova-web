@@ -57,20 +57,24 @@ export function buildShareMetadata(resolution: ShareResolution): Metadata {
   }
 
   const title = `${resolution.metaTitle} · Kova`;
-  const useGeneratedOg =
-    resolution.entity === "merchant" || Boolean(resolution.image);
-  const merchantAlt =
-    resolution.entity === "merchant"
-      ? `${resolution.handle ?? resolution.eyebrow} on Kova`
-      : undefined;
-  const image = useGeneratedOg
-    ? {
-        url: generatedImageUrl(resolution.kind, resolution.id),
-        width: 1080,
-        height: 1350,
-        type: resolution.entity === "merchant" ? "image/png" : "image/jpeg",
-        alt: resolution.image?.alt ?? merchantAlt ?? `${resolution.metaTitle} on Kova`,
-      }
+  const isMerchant = resolution.entity === "merchant";
+  const image = resolution.image
+    ? isMerchant
+      ? {
+          url: generatedImageUrl(resolution.kind, resolution.id),
+          type: "image/jpeg",
+          alt: resolution.image.alt,
+          ...(resolution.image.width && resolution.image.height
+            ? { width: resolution.image.width, height: resolution.image.height }
+            : {}),
+        }
+      : {
+          url: generatedImageUrl(resolution.kind, resolution.id),
+          width: 1080,
+          height: 1350,
+          type: "image/jpeg",
+          alt: resolution.image.alt,
+        }
     : { ...FALLBACK_IMAGE };
 
   return {

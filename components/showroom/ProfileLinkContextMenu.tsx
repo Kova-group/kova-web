@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { profileShareMessage, type ShareAccountRole } from "@/lib/share/messages";
 import { Icon } from "./Icons";
 import styles from "./Showroom.module.css";
 
@@ -58,7 +59,21 @@ function getLinkPayload(anchor: HTMLAnchorElement): { url: string; title: string
   return { url: resolved, title };
 }
 
-export function ProfileLinkContextMenu() {
+function isProfileLinkUrl(targetUrl: string, profileUrl?: string): boolean {
+  if (!profileUrl) return false;
+  try {
+    const a = new URL(targetUrl);
+    const b = new URL(profileUrl);
+    return a.origin === b.origin && a.pathname.replace(/\/+$/, "") === b.pathname.replace(/\/+$/, "");
+  } catch {
+    return false;
+  }
+}
+
+export function ProfileLinkContextMenu({ accountRole = "vendor", profileUrl }: {
+  accountRole?: ShareAccountRole;
+  profileUrl?: string;
+}) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [toast, setToast] = useState<string>("");
   const menuRef = useRef<HTMLDivElement>(null);
@@ -215,16 +230,19 @@ export function ProfileLinkContextMenu() {
     if (!menu) return;
     const { url, title } = menu;
     closeMenu();
+    const isProfile = isProfileLinkUrl(url, profileUrl);
+    const promo = isProfile ? profileShareMessage(accountRole) : undefined;
+    const clipboardValue = promo ? `${promo}\n${url}` : url;
     try {
       if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-        await navigator.share({ title, url });
+        await navigator.share(promo ? { title, text: promo, url } : { title, url });
         return;
       }
-      const copied = await copyText(url);
+      const copied = await copyText(clipboardValue);
       showToast(copied ? "Link copied" : "Could not share link");
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
-      const copied = await copyText(url);
+      const copied = await copyText(clipboardValue);
       showToast(copied ? "Link copied" : "Could not share link");
     }
   };
@@ -233,7 +251,9 @@ export function ProfileLinkContextMenu() {
     if (!menu) return;
     const { url } = menu;
     closeMenu();
-    const copied = await copyText(url);
+    const isProfile = isProfileLinkUrl(url, profileUrl);
+    const clipboardValue = isProfile ? `${profileShareMessage(accountRole)}\n${url}` : url;
+    const copied = await copyText(clipboardValue);
     showToast(copied ? "Link copied" : "Could not copy link");
   };
 

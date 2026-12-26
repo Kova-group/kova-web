@@ -658,7 +658,8 @@ test("merchant share metadata never leaks the registered full name", async () =>
   const withUsername = await data.resolveShare("seller", merchantId);
   assert.equal(withUsername.status, "ok");
   assert.equal(withUsername.handle, "@johnsmith");
-  assert.ok(withUsername.metaTitle.includes("@johnsmith"));
+  assert.equal(withUsername.metaTitle, "@johnsmith");
+  assert.equal(withUsername.metaDescription, "@johnsmith · 4 products");
   assert.equal(withUsername.metaTitle.includes(fullName), false);
   assert.equal(withUsername.metaTitle.includes("John"), false);
   assert.equal(withUsername.metaTitle.includes("Smith"), false);
@@ -666,6 +667,19 @@ test("merchant share metadata never leaks the registered full name", async () =>
   assert.equal(withUsername.metaDescription.includes("John"), false);
   assert.equal(withUsername.metaDescription.includes("Smith"), false);
   assert.equal(withUsername.offerSummary.includes("John"), false);
+
+  const withFollowers = loadShareModules(async () => json({
+    username: "johnsmith",
+    firstname: "John Michael",
+    lastname: "Smith",
+    planName: "GOLD",
+    category: "Phones & Accessories",
+    postCount: 1,
+    followersCount: 12,
+  }));
+  const followerProfile = await withFollowers.data.resolveShare("seller", merchantId);
+  assert.equal(followerProfile.metaTitle, "@johnsmith");
+  assert.equal(followerProfile.metaDescription, "@johnsmith · 1 product · 12 followers");
 
   const withoutUsername = loadShareModules(async () => json({
     firstname: "John Michael",
@@ -681,6 +695,58 @@ test("merchant share metadata never leaks the registered full name", async () =>
   assert.equal(noUser.metaDescription.includes("John"), false);
   assert.equal(noUser.metaDescription.includes("Smith"), false);
   assert.ok(noUser.metaTitle.includes("Kova Seller"));
+});
+
+test("property share metadata shows property type, agent username, and description without full name", async () => {
+  const { data } = loadShareModules(async (url, options = {}) => {
+    if (options.method === "HEAD") return mediaHead();
+    const raw = String(url);
+    if (raw.includes(`/posts/post/${postId}`)) {
+      return json({
+        id: postId,
+        type: "PROPERTY",
+        merchantId,
+        category: "2-bedroom apartment",
+        location: "Asaba, Delta State",
+        description: "Spacious apartment with constant power and clean water.",
+        media: [image],
+        details: { name: "Luxury Flat", rent: 150000000, duration: "yearly", type: "RENT" },
+      });
+    }
+    return json({
+      username: "agent_mike",
+      firstname: "Michael",
+      lastname: "Okafor",
+      profilePicture: null,
+    });
+  });
+  const prop = await data.resolveShare("property", postId);
+  assert.equal(prop.status, "ok");
+  assert.equal(prop.metaTitle, "2-bedroom apartment · @agent_mike");
+  assert.equal(prop.metaDescription, "Spacious apartment with constant power and clean water.");
+  assert.equal(prop.merchantUsername, "agent_mike");
+  assert.equal(prop.metaTitle.includes("Michael"), false);
+  assert.equal(prop.metaTitle.includes("Okafor"), false);
+  assert.equal(prop.metaDescription.includes("Michael"), false);
+  assert.equal(prop.metaDescription.includes("Okafor"), false);
+});
+
+test("profile promotional share messages match account type", () => {
+  const filename = resolve("lib/share/messages.ts");
+  const source = readFileSync(filename, "utf8");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const loadedModule = { exports: {} };
+  runInNewContext(compiled, { module: loadedModule, exports: loadedModule.exports }, { filename });
+  assert.equal(
+    loadedModule.exports.profileShareMessage("vendor"),
+    "Follow me on Kova Market! Explore my products, find something you love, and buy directly from me.",
+  );
+  assert.equal(
+    loadedModule.exports.profileShareMessage("agent"),
+    "Follow me on Kova Market! Explore my available properties and find your next home or investment.",
+  );
 });
 
 test("analytics exports only the web beacon allow-list", () => {

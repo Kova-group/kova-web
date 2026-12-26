@@ -157,8 +157,8 @@ export function CaptureButton({ post }: { post: ResolvedPostShare }) {
                 </button>
                 <p className={styles.shareHint}>On supported devices, choose WhatsApp in the share sheet.</p>
                 <div className={styles.secondaryActions}>
-                  <a href={capture.url} download={capture.file.name} className={styles.secondaryButton}><Icon name="download" width="16" height="16" />Save PNG</a>
-                  <button type="button" className={styles.secondaryButton} onClick={handleCopy}><Icon name="copy" width="16" height="16" />Copy image</button>
+                  <a href={capture.url} download={capture.file.name} className={styles.secondaryButton}><Icon name="download" width="16" height="16" />Download Image</a>
+                  <button type="button" className={styles.secondaryButton} onClick={handleCopy}><Icon name="copy" width="16" height="16" />Copy Image</button>
                 </div>
                 {message ? <p className={styles.message} role="status">{message}</p> : null}
                 {fallback ? <a className={styles.whatsappLink} href={whatsappShareUrl(post.canonicalUrl)} target="_blank" rel="noopener noreferrer" onClick={() => trackShare("whatsapp")}>Open WhatsApp <Icon name="arrow-right" width="15" height="15" /></a> : null}
