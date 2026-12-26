@@ -340,6 +340,35 @@
 .mediaExpandButton { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; border-radius: inherit; cursor: zoom-in; display: block; }
 .mediaExpandButton:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 video.heroMedia { background: var(--ink-strong); }
+.videoExpandButton {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(12, 12, 20, 0.68);
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.videoExpandButton:hover {
+  background: rgba(12, 12, 20, 0.86);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+.videoExpandButton:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
 .lightbox {
   position: fixed;
   inset: 0;
@@ -576,6 +605,6 @@ video.heroMedia { background: var(--ink-strong); }
   .videoPreviewMedia { transition: none; }
   .pageSearchForm { transition: none; }
   .lightbox { animation: none; }
-  .lightboxClose, .lightboxNav { transition: none; }
+  .lightboxClose, .lightboxNav, .videoExpandButton { transition: none; }
   .skeleton::after { animation: none; display: none; }
 }

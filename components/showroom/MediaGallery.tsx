@@ -15,6 +15,7 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
   const [expanded, setExpanded] = useState(false);
   const expandButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const inlineVideoRef = useRef<HTMLVideoElement | null>(null);
   const selected = media[active];
   const unavailable = !selected || failed.includes(selected.url);
   const pending = !unavailable && !loaded.includes(selected.url);
@@ -83,7 +84,36 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
             {selected ? <button type="button" className={styles.textButton} onClick={() => setFailed((items) => items.filter((url) => url !== selected.url))}>Try again</button> : null}
           </div>
         ) : selected.type === "video" ? (
-          <video data-capture-media key={selected.url} crossOrigin="anonymous" src={selected.url} controls playsInline preload="metadata" className={styles.heroMedia} aria-label={`${title}, video ${active + 1}`} onLoadedMetadata={(event) => markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight)} onError={() => setFailed((items) => [...items, selected.url])} />
+          <>
+            <video
+              data-capture-media
+              ref={inlineVideoRef}
+              key={selected.url}
+              crossOrigin="anonymous"
+              src={selected.url}
+              controls
+              controlsList="nofullscreen"
+              playsInline
+              preload="metadata"
+              className={styles.heroMedia}
+              aria-label={`${title}, video ${active + 1}`}
+              onLoadedMetadata={(event) => markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight)}
+              onError={() => setFailed((items) => [...items, selected.url])}
+            />
+            <button
+              ref={expandButtonRef}
+              type="button"
+              className={styles.videoExpandButton}
+              onClick={() => {
+                inlineVideoRef.current?.pause();
+                setExpanded(true);
+              }}
+              aria-label={`Expand video ${active + 1} of ${media.length} to full screen: ${title}`}
+            >
+              <Icon name="expand" width="16" height="16" />
+              <span>Expand</span>
+            </button>
+          </>
         ) : (
           <button
             ref={expandButtonRef}
@@ -158,6 +188,7 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
                 crossOrigin="anonymous"
                 src={selected.url}
                 controls
+                controlsList="nofullscreen"
                 playsInline
                 autoPlay
                 className={styles.lightboxMedia}
