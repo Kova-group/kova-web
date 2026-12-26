@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: SearchPageProps): Promise<Met
   if (!isMerchantShareKind(kind)) notFound();
   const share = await resolveShare(kind, id);
   const metadata = buildShareMetadata(share);
-  return share.status === "ok" ? { ...metadata, title: { absolute: `Search ${share.handle || share.title} · Kova` } } : metadata;
+  return share.status === "ok" ? { ...metadata, title: { absolute: `Search ${share.handle || share.eyebrow} · Kova` } } : metadata;
 }
 
 export default async function ShowroomSearchPage({ params, searchParams }: SearchPageProps) {

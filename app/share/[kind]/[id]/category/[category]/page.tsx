@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
   if (!isMerchantShareKind(kind) || !category) notFound();
   const share = await resolveShare(kind, id);
   const metadata = buildShareMetadata(share);
-  return share.status === "ok" ? { ...metadata, title: { absolute: `${category} · ${share.handle || share.title} · Kova` } } : metadata;
+  return share.status === "ok" ? { ...metadata, title: { absolute: `${category} · ${share.handle || share.eyebrow} · Kova` } } : metadata;
 }
 
 export default async function ShowroomCategoryPage({ params, searchParams }: CategoryPageProps) {

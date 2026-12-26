@@ -89,7 +89,7 @@ export async function generateMetadata({ params }: SubdomainPageProps): Promise<
   if (route.view === "showroom" || route.view === "post" || share.entity !== "merchant") {
     return metadata;
   }
-  const name = share.handle || share.title;
+  const name = share.handle || share.eyebrow;
   const title = route.view === "search" ? `Search ${name} · Kova` : `${route.category} · ${name} · Kova`;
   return { ...metadata, title: { absolute: title } };
 }

@@ -131,6 +131,12 @@ export type ResolvedMerchantShare = ResolvedBase & {
   username: string | null;
   isVerified: boolean;
   category: string | null;
+  offerSummary: string;
+};
+
+export type MerchantPreviewSnapshot = {
+  listingImages: string[];
+  offerSummary: string | null;
 };
 
 export type ResolvedShare = ResolvedPostShare | ResolvedMerchantShare;
@@ -192,6 +198,7 @@ type ParsedMerchant = {
   username: string | null;
   profilePicture: unknown;
   category: string | null;
+  bio: string | null;
   rating: number | null;
   postCount: number | null;
   followerCount: number | null;
@@ -795,6 +802,7 @@ function parseLegacyMerchant(data: Record<string, unknown>, id: string): ParsedM
     username,
     profilePicture: data.profilePicture,
     category: oneLine(data.category, 120),
+    bio: oneLine(data.bio ?? data.description ?? data.about, 180),
     rating: numberValue(data.rating),
     postCount: numberValue(data.postCount),
     followerCount: numberValue(data.followersCount),
@@ -820,6 +828,7 @@ function parsePublicStorefront(data: Record<string, unknown> | null): ParsedMerc
     username,
     profilePicture: data.profilePicture,
     category: oneLine(data.category, 120),
+    bio: oneLine(data.bio ?? data.description ?? data.about, 180),
     rating: numberValue(data.rating),
     postCount: numberValue(data.listingsCount),
     followerCount: numberValue(data.followerCount),
@@ -827,6 +836,63 @@ function parsePublicStorefront(data: Record<string, unknown> | null): ParsedMerc
     dealsCount: numberValue(data.dealsCount),
     isVerified: data.isVerified,
   };
+}
+
+function publicProfileLabel(
+  handle: string | null,
+  appKind: "agent" | "seller" | null,
+): string {
+  if (handle) return handle;
+  if (appKind === "agent") return "Kova Agent";
+  if (appKind === "seller") return "Kova Seller";
+  return "Kova Showroom";
+}
+
+function defaultOfferSummary(
+  category: string | null,
+  appKind: "agent" | "seller" | null,
+  bio: string | null,
+): string {
+  if (bio) return bio;
+  if (category) {
+    return appKind === "agent"
+      ? `Properties & listings in ${category} on Kova.`
+      : appKind === "seller"
+        ? `Products & deals in ${category} on Kova.`
+        : `Listings in ${category} on Kova.`;
+  }
+  if (appKind === "agent") return "Property listings for rent & sale on Kova.";
+  if (appKind === "seller") return "Browse available products & deals on Kova.";
+  return "Browse published listings on Kova.";
+}
+
+function buildDynamicOfferSummary(
+  categories: string[],
+  fallbackCategory: string | null,
+  appKind: "agent" | "seller" | null,
+  bio: string | null,
+): string {
+  if (bio) return bio;
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of categories) {
+    const clean = oneLine(raw, 48);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(clean);
+    if (unique.length === 2) break;
+  }
+  if (unique.length === 0) return defaultOfferSummary(fallbackCategory, appKind, null);
+  const verb = appKind === "agent" ? "Property listings in" : appKind === "seller" ? "Offers" : "Listings in";
+  const hasMore = categories.length > unique.length;
+  if (unique.length === 1) {
+    return `${verb} ${unique[0]} on Kova.`;
+  }
+  return hasMore
+    ? `${verb} ${unique[0]}, ${unique[1]} & more on Kova.`
+    : `${verb} ${unique[0]} & ${unique[1]} on Kova.`;
 }
 
 async function buildMerchantShare(
@@ -857,19 +923,14 @@ async function buildMerchantShare(
   }
 
   const handle = merchant.username ? `@${merchant.username}` : null;
-  const metaDescription =
-    [
-      merchant.displayName,
-      handle,
-      merchant.category,
-      merchant.rating !== null && merchant.rating > 0
-        ? `Rating ${merchant.rating.toFixed(1)}`
-        : null,
-      merchant.postCount !== null ? `${merchant.postCount} posts` : null,
-      merchant.followerCount !== null ? `${merchant.followerCount} followers` : null,
-    ]
-      .filter((part): part is string => Boolean(part))
-      .join(" · ") + ".";
+  // STRICT PRIVACY: Shared link metadata, titles, descriptions, alt text and OG
+  // cards must never expose a user's registered full name (displayName/first/last).
+  const publicLabel = publicProfileLabel(handle, opts.appKind);
+  const offerSummary = defaultOfferSummary(merchant.category, opts.appKind, merchant.bio);
+  const metaTitle = merchant.category ? `${publicLabel} · ${merchant.category}` : publicLabel;
+  const metaDescription = [publicLabel, merchant.category, offerSummary]
+    .filter((part, idx, arr): part is string => Boolean(part) && arr.indexOf(part) === idx)
+    .join(" · ");
 
   const appUrl = opts.appKind
     ? shareUrl(opts.appKind, merchant.id)
@@ -879,7 +940,7 @@ async function buildMerchantShare(
       ? "Agent"
       : opts.appKind === "seller"
         ? "Seller"
-        : "Kova merchant";
+        : "Kova showroom";
 
   return {
     status: "ok",
@@ -889,13 +950,13 @@ async function buildMerchantShare(
     canonicalUrl: opts.canonicalUrl,
     appUrl,
     title: merchant.displayName,
-    metaTitle: handle ? `${merchant.displayName} (${handle})` : merchant.displayName,
-    description: null,
+    metaTitle,
+    description: merchant.bio,
     metaDescription,
     image: avatar
       ? {
           url: avatar,
-          alt: `${merchant.displayName} profile picture on Kova`,
+          alt: `${publicLabel} on Kova`,
           isAvatar: true,
         }
       : null,
@@ -909,6 +970,58 @@ async function buildMerchantShare(
     username: merchant.username,
     isVerified: merchant.isVerified,
     category: merchant.category,
+    offerSummary,
+  };
+}
+
+/**
+ * Fetches up to the first two published listing images and derives a short
+ * dynamic offer summary for profile link preview (OG) cards.
+ */
+export async function getMerchantPreviewSnapshot(
+  id: string,
+  username: string | null,
+  fallbackCategory: string | null,
+  eyebrow: string,
+  bio: string | null,
+): Promise<MerchantPreviewSnapshot> {
+  const storefrontUsername = merchantSubdomainUsername(username);
+  const result = storefrontUsername
+    ? await getMerchantListings(storefrontUsername, 1, "", 10)
+    : await getMerchantPosts(id, 1, "", 10);
+
+  if (result.status !== "ok" || result.posts.length === 0) {
+    return { listingImages: [], offerSummary: null };
+  }
+
+  const appKind: "agent" | "seller" | null =
+    eyebrow.toLowerCase() === "agent"
+      ? "agent"
+      : eyebrow.toLowerCase() === "seller"
+        ? "seller"
+        : null;
+
+  const categories: string[] = [];
+  const candidateUrls: string[] = [];
+  for (const post of result.posts) {
+    if (post.category) categories.push(post.category);
+    if (candidateUrls.length < 6) {
+      const firstImage = post.media.find((item) => item.type === "image");
+      if (firstImage && !candidateUrls.includes(firstImage.url)) {
+        candidateUrls.push(firstImage.url);
+      }
+    }
+  }
+
+  const probes = await Promise.all(candidateUrls.map((url) => probeMedia(url)));
+  const listingImages: string[] = [];
+  for (let i = 0; i < candidateUrls.length && listingImages.length < 2; i += 1) {
+    if (probes[i] === "image") listingImages.push(candidateUrls[i]);
+  }
+
+  return {
+    listingImages,
+    offerSummary: buildDynamicOfferSummary(categories, fallbackCategory, appKind, bio),
   };
 }
 

@@ -645,6 +645,44 @@ test("share resolution never requests or exposes reviews", async () => {
   assert.ok(requests.every((url) => !url.includes("/review")));
 });
 
+test("merchant share metadata never leaks the registered full name", async () => {
+  const fullName = "John Michael Smith";
+  const { data } = loadShareModules(async () => json({
+    username: "johnsmith",
+    firstname: "John Michael",
+    lastname: "Smith",
+    planName: "GOLD",
+    category: "Phones & Accessories",
+    postCount: 4,
+  }));
+  const withUsername = await data.resolveShare("seller", merchantId);
+  assert.equal(withUsername.status, "ok");
+  assert.equal(withUsername.handle, "@johnsmith");
+  assert.ok(withUsername.metaTitle.includes("@johnsmith"));
+  assert.equal(withUsername.metaTitle.includes(fullName), false);
+  assert.equal(withUsername.metaTitle.includes("John"), false);
+  assert.equal(withUsername.metaTitle.includes("Smith"), false);
+  assert.equal(withUsername.metaDescription.includes(fullName), false);
+  assert.equal(withUsername.metaDescription.includes("John"), false);
+  assert.equal(withUsername.metaDescription.includes("Smith"), false);
+  assert.equal(withUsername.offerSummary.includes("John"), false);
+
+  const withoutUsername = loadShareModules(async () => json({
+    firstname: "John Michael",
+    lastname: "Smith",
+    planName: "GOLD",
+    category: "Phones & Accessories",
+    postCount: 4,
+  }));
+  const noUser = await withoutUsername.data.resolveShare("seller", merchantId);
+  assert.equal(noUser.status, "ok");
+  assert.equal(noUser.metaTitle.includes("John"), false);
+  assert.equal(noUser.metaTitle.includes("Smith"), false);
+  assert.equal(noUser.metaDescription.includes("John"), false);
+  assert.equal(noUser.metaDescription.includes("Smith"), false);
+  assert.ok(noUser.metaTitle.includes("Kova Seller"));
+});
+
 test("analytics exports only the web beacon allow-list", () => {
   const analytics = loadAnalyticsModule();
   assert.deepEqual(Array.from(analytics.WEB_EVENT_NAMES), [

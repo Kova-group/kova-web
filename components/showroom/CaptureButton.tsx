@@ -114,7 +114,14 @@ export function CaptureButton({ post }: { post: ResolvedPostShare }) {
       <div className={styles.captureControl}>
         <button type="button" className={styles.captureButton} disabled={busy} aria-busy={busy} onClick={handleCapture}>
           <Icon name="camera" width="17" height="17" />
-          {busy ? "Capturing…" : "Capture Details"}
+          <span>
+            {busy
+              ? "Capturing…"
+              : post.postType === "PROPERTY"
+                ? "Capture details and send to agent on WhatsApp"
+                : "Capture details and send to vendor on WhatsApp"}
+          </span>
+          <Icon name="arrow-right" width="14" height="14" className={styles.captureArrow} />
         </button>
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
       </div>
