@@ -39,7 +39,7 @@ function merchantOgElement(
   const categoryLabel = share.category || share.eyebrow;
   const offerSummary = truncate(
     extras?.offerSummary || share.offerSummary || "Browse published listings on Kova.",
-    110,
+    96,
   );
   const products = (extras?.listingImages ?? []).slice(0, 2);
   const avatarInitial = (share.username?.[0] ?? "K").toUpperCase();
@@ -50,245 +50,215 @@ function merchantOgElement(
         width: "100%",
         height: "100%",
         display: "flex",
-        padding: 24,
-        background: "#eff1f3",
+        flexDirection: "column",
+        padding: "56px 48px 48px",
+        background: "#ffffff",
         fontFamily: "sans-serif",
+        position: "relative",
+        overflow: "hidden",
       }}
     >
+      {/* Top-right subtle Kova badge */}
+      <div
+        style={{
+          position: "absolute",
+          top: 40,
+          right: 40,
+          display: "flex",
+          alignItems: "center",
+          padding: "10px 20px",
+          borderRadius: 999,
+          background: "#f2f3f5",
+          border: "1px solid rgba(18, 18, 31, 0.08)",
+          color: ink,
+          fontSize: 24,
+          fontWeight: 700,
+          letterSpacing: -0.4,
+        }}
+      >
+        Kova
+      </div>
+
+      {/* Centered vertical profile header (matches mobile app) */}
       <div
         style={{
           width: "100%",
-          height: "100%",
           display: "flex",
           flexDirection: "column",
-          padding: "34px 38px 32px",
-          borderRadius: 34,
-          background: "#ffffff",
-          border: "1px solid rgba(18, 18, 31, 0.08)",
-          boxShadow: "0 18px 46px -28px rgba(18, 18, 31, 0.25)",
-          overflow: "hidden",
+          alignItems: "center",
+          textAlign: "center",
+          paddingTop: 28,
         }}
       >
-        {/* Top miniature profile row */}
+        <div
+          style={{
+            width: 210,
+            height: 210,
+            borderRadius: 999,
+            overflow: "hidden",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: brandSoft,
+            border: "3px solid rgba(18, 18, 31, 0.08)",
+            boxShadow: "0 18px 42px -18px rgba(18, 18, 31, 0.2)",
+          }}
+        >
+          {avatarSrc ? (
+            <img
+              src={avatarSrc}
+              alt=""
+              width={210}
+              height={210}
+              style={{
+                width: 210,
+                height: 210,
+                borderRadius: 999,
+                objectFit: "cover",
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: forest,
+                fontSize: 84,
+                fontWeight: 700,
+              }}
+            >
+              {avatarInitial}
+            </div>
+          )}
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            marginTop: 28,
+            fontSize: usernameLabel.length > 20 ? 52 : 62,
+            fontWeight: 700,
+            lineHeight: 1.08,
+            letterSpacing: -1.4,
+            color: ink,
+          }}
+        >
+          {truncate(usernameLabel, 30)}
+        </div>
+
         <div
           style={{
             display: "flex",
             alignItems: "center",
-            width: "100%",
-            gap: 24,
+            justifyContent: "center",
+            marginTop: 14,
+            padding: "8px 22px",
+            borderRadius: 999,
+            background: "#f1f2f4",
+            color: inkSoft,
+            fontSize: 26,
+            fontWeight: 700,
           }}
         >
-          <div
-            style={{
-              width: 112,
-              height: 112,
-              borderRadius: 999,
-              overflow: "hidden",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              background: brandSoft,
-              border: "2px solid rgba(18, 18, 31, 0.08)",
-              flexShrink: 0,
-            }}
-          >
-            {avatarSrc ? (
-              <img
-                src={avatarSrc}
-                alt=""
-                width={112}
-                height={112}
-                style={{
-                  width: 112,
-                  height: 112,
-                  borderRadius: 999,
-                  objectFit: "cover",
-                }}
-              />
-            ) : (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: forest,
-                  fontSize: 48,
-                  fontWeight: 700,
-                }}
-              >
-                {avatarInitial}
-              </div>
-            )}
-          </div>
-
-          <div
-            style={{
-              flex: 1,
-              display: "flex",
-              flexDirection: "column",
-              minWidth: 0,
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  fontSize: usernameLabel.length > 20 ? 36 : 44,
-                  fontWeight: 700,
-                  lineHeight: 1.08,
-                  letterSpacing: -1.1,
-                  color: ink,
-                }}
-              >
-                {truncate(usernameLabel, 32)}
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                marginTop: 8,
-                gap: 10,
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  padding: "5px 14px",
-                  borderRadius: 999,
-                  background: "#f1f2f4",
-                  color: inkSoft,
-                  fontSize: 18,
-                  fontWeight: 700,
-                }}
-              >
-                {truncate(categoryLabel, 32)}
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                marginTop: 10,
-                fontSize: 21,
-                fontWeight: 400,
-                lineHeight: 1.3,
-                color: muted,
-              }}
-            >
-              {offerSummary}
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "9px 18px",
-              borderRadius: 999,
-              background: "#f4f5f7",
-              border: "1px solid rgba(18, 18, 31, 0.06)",
-              color: ink,
-              fontSize: 20,
-              fontWeight: 700,
-              letterSpacing: -0.3,
-              alignSelf: "flex-start",
-              flexShrink: 0,
-            }}
-          >
-            Kova
-          </div>
+          {truncate(categoryLabel, 32)}
         </div>
 
-        {/* Soft divider */}
         <div
           style={{
             display: "flex",
-            width: "100%",
-            height: 1,
-            background: "linear-gradient(90deg, transparent 0%, rgba(18, 18, 31, 0.12) 15%, rgba(18, 18, 31, 0.12) 85%, transparent 100%)",
-            marginTop: 26,
-            marginBottom: 24,
+            justifyContent: "center",
+            maxWidth: 860,
+            marginTop: 18,
+            fontSize: 28,
+            fontWeight: 400,
+            lineHeight: 1.35,
+            color: muted,
+            textAlign: "center",
           }}
-        />
-
-        {/* First two published product/post images */}
-        {products.length > 0 ? (
-          <div
-            style={{
-              flex: 1,
-              display: "flex",
-              width: "100%",
-              gap: 20,
-              minHeight: 0,
-            }}
-          >
-            {products.map((src, index) => (
-              <div
-                key={`preview-${index}`}
-                style={{
-                  flex: 1,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  height: "100%",
-                  borderRadius: 24,
-                  overflow: "hidden",
-                  background: "#ffffff",
-                  border: "1px solid rgba(18, 18, 31, 0.09)",
-                  padding: 12,
-                }}
-              >
-                <img
-                  src={src}
-                  alt=""
-                  style={{
-                    maxWidth: "100%",
-                    maxHeight: "100%",
-                    borderRadius: 16,
-                    objectFit: "contain",
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div
-            style={{
-              flex: 1,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              borderRadius: 24,
-              background: "#f4f5f7",
-              border: "1px solid rgba(18, 18, 31, 0.06)",
-              color: muted,
-              fontSize: 24,
-              fontWeight: 600,
-            }}
-          >
-            Visit showroom on Kova
-          </div>
-        )}
+        >
+          {offerSummary}
+        </div>
       </div>
+
+      {/* Soft centered divider */}
+      <div
+        style={{
+          display: "flex",
+          width: "100%",
+          height: 2,
+          background: "linear-gradient(90deg, transparent 0%, rgba(18, 18, 31, 0.12) 18%, rgba(18, 18, 31, 0.12) 82%, transparent 100%)",
+          marginTop: 42,
+          marginBottom: 40,
+        }}
+      />
+
+      {/* First two published listings filling the lower vertical frame */}
+      {products.length > 0 ? (
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            width: "100%",
+            gap: 24,
+            minHeight: 0,
+          }}
+        >
+          {products.map((src, index) => (
+            <div
+              key={`preview-${index}`}
+              style={{
+                flex: 1,
+                display: "flex",
+                height: "100%",
+                borderRadius: 30,
+                overflow: "hidden",
+                background: "#f4f5f7",
+                border: "1px solid rgba(18, 18, 31, 0.08)",
+              }}
+            >
+              <img
+                src={src}
+                alt=""
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  borderRadius: 30,
+                  objectFit: "cover",
+                }}
+              />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div
+          style={{
+            flex: 1,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            borderRadius: 30,
+            background: "#f4f5f7",
+            border: "1px solid rgba(18, 18, 31, 0.08)",
+            color: muted,
+            fontSize: 32,
+            fontWeight: 600,
+          }}
+        >
+          Visit showroom on Kova
+        </div>
+      )}
     </div>
   );
 }
 
 /**
- * The 1200x630 card used for shared links.
- * Merchants render as a privacy-safe miniature profile card (username only,
- * never full name) with their avatar, category, short summary and up to two
- * published listing images. Posts show only the clean product/listing image.
+ * The vertical 1080x1350 card used for shared links.
+ * Merchants render as a privacy-safe centered vertical profile card (username
+ * only, never full name) with their avatar, category, short summary and up to
+ * two published listing images filling the lower frame. Posts show only the
+ * clean product/listing image filling the entire vertical frame.
  */
 export function shareOgElement(
   share: ResolvedShare,
@@ -305,9 +275,8 @@ export function shareOgElement(
         width: "100%",
         height: "100%",
         display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
         background: "#ffffff",
+        overflow: "hidden",
       }}
     >
       {imageUrl ? (
@@ -315,9 +284,9 @@ export function shareOgElement(
           src={imageUrl}
           alt=""
           style={{
-            maxWidth: "100%",
-            maxHeight: "100%",
-            objectFit: "contain",
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
           }}
         />
       ) : null}

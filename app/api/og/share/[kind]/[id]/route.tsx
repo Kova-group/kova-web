@@ -103,10 +103,10 @@ async function fetchProductOnlyJpeg(
     const bytes = await sharp(Buffer.concat(chunks), { limitInputPixels: 40000000 })
       .rotate()
       .resize({
-        width: 1200,
-        height: 630,
-        fit: "contain",
-        background: { r: 255, g: 255, b: 255, alpha: 1 },
+        width: 1080,
+        height: 1350,
+        fit: "cover",
+        position: "centre",
       })
       .jpeg({ quality: 88, mozjpeg: true })
       .toBuffer();
@@ -141,13 +141,13 @@ export async function GET(
       );
       const isSingle = snapshot.listingImages.length === 1;
       const [avatarDataUrl, ...listingDataUrls] = await Promise.all([
-        fetchNormalizedDataUrl(share.image?.url, 224, 224, "cover"),
+        fetchNormalizedDataUrl(share.image?.url, 420, 420, "cover"),
         ...snapshot.listingImages.map((url) =>
           fetchNormalizedDataUrl(
             url,
-            isSingle ? 1040 : 600,
-            isSingle ? 420 : 420,
-            "inside",
+            isSingle ? 984 : 480,
+            680,
+            "cover",
           ),
         ),
       ]);
@@ -159,8 +159,8 @@ export async function GET(
           offerSummary: snapshot.offerSummary,
         }),
         {
-          width: 1200,
-          height: 630,
+          width: 1080,
+          height: 1350,
           headers: { "Cache-Control": CACHE_CONTROL },
         },
       );

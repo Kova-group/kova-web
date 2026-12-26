@@ -66,8 +66,8 @@ export function buildShareMetadata(resolution: ShareResolution): Metadata {
   const image = useGeneratedOg
     ? {
         url: generatedImageUrl(resolution.kind, resolution.id),
-        width: 1200,
-        height: 630,
+        width: 1080,
+        height: 1350,
         type: resolution.entity === "merchant" ? "image/png" : "image/jpeg",
         alt: resolution.image?.alt ?? merchantAlt ?? `${resolution.metaTitle} on Kova`,
       }
