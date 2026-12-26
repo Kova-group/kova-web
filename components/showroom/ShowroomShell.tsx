@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { site } from "@/lib/site";
 import { Icon } from "./Icons";
+import { ProfileLinkContextMenu } from "./ProfileLinkContextMenu";
 import styles from "./Showroom.module.css";
 
 export function ShowroomShell({ children, backHref, backLabel = "Back to showroom", name, pendingBack = false, backIconOnly = false, searchPage = false, profilePage = false, headerContent }: {
@@ -42,6 +43,7 @@ export function ShowroomShell({ children, backHref, backLabel = "Back to showroo
         <span>{name || "Kova showroom"}</span>
         <Link href={site.url} className={styles.powered}>Powered by <img src="/brand/kova-logo-main.svg" alt="Kova" width="55" height="13" /></Link>
       </footer>
+      {profilePage ? <ProfileLinkContextMenu /> : null}
     </div>
   );
 }

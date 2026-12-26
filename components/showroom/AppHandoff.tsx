@@ -13,10 +13,19 @@ const getServerPlatform = () => false;
 
 export type AccountRole = "agent" | "vendor";
 
-function getHandoffLabel(accountRole?: AccountRole): string {
-  return accountRole === "agent"
-    ? "Chat with Agent or Make Payment on Kova"
-    : "Chat with Vendor or Make Payment on Kova";
+function getHandoffCopy(accountRole: AccountRole | undefined, compact: boolean): { title: string; label: string } {
+  if (accountRole === "agent") {
+    return {
+      title: compact ? "Continue with this listing on Kova." : "Connect with this agent on Kova.",
+      label: "Chat with Agent or Make Payment on Kova",
+    };
+  }
+  return {
+    title: compact
+      ? "Chat with this vendor or make payment for this product on the Kova Market app."
+      : "Connect with this vendor on the Kova Market app.",
+    label: "Open or Get Kova App",
+  };
 }
 
 export function AppHandoff({ appUrl, compact = false, merchantId, postId, surface, accountRole }: {
@@ -28,12 +37,7 @@ export function AppHandoff({ appUrl, compact = false, merchantId, postId, surfac
   accountRole?: AccountRole;
 }) {
   const android = useSyncExternalStore(subscribe, getPlatform, getServerPlatform);
-  const label = getHandoffLabel(accountRole);
-  const title = compact
-    ? "Continue with this listing on Kova."
-    : accountRole === "agent"
-      ? "Connect with this agent on Kova."
-      : "Connect with this vendor on Kova.";
+  const { title, label } = getHandoffCopy(accountRole, compact);
   const trackHandoff = (target: "android_intent" | "download") => {
     trackWebEvent({
       name: "app_handoff_click",
