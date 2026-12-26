@@ -10,6 +10,10 @@ const nextConfig = {
   reactStrictMode: true,
   experimental: {
     agentUpgrade: "security",
+    staleTimes: {
+      dynamic: 180,
+      static: 300,
+    },
   },
 };
 

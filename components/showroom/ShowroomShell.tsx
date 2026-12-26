@@ -18,7 +18,8 @@ export function ShowroomShell({ children, backHref, backLabel = "Back to showroo
 }) {
   return (
     <div
-      className={`${styles.shell}${searchPage ? ` ${styles.searchPage}` : ""}${profilePage ? ` ${styles.profileScope}` : ""}`}
+      className={`${styles.shell} ${styles.showroomScope}${searchPage ? ` ${styles.searchPage}` : ""}${profilePage ? ` ${styles.profileScope}` : ""}`}
+      data-kova-showroom="true"
       data-kova-profile={profilePage ? "true" : undefined}
     >
       {backHref || pendingBack ? <header className={`${styles.header}${searchPage ? ` ${styles.searchHeader}` : ""}`}>

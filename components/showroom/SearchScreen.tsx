@@ -72,6 +72,8 @@ export function SearchScreen({ name, category, action, backHref, query, itemLabe
     input.current?.blur();
   }
 
+  const isLoading = Boolean(trimmed) && (pending || trimmed !== query);
+
   return (
     <ShowroomShell name={name} backHref={backHref} backLabel={category ? `Back to ${category}` : "Back to showroom"} backIconOnly searchPage headerContent={
       <form action={action} method="get" className={styles.pageSearchForm} role="search" onSubmit={(event) => { event.preventDefault(); submit(); }}>
@@ -84,16 +86,25 @@ export function SearchScreen({ name, category, action, backHref, query, itemLabe
           else router.push(backHref);
         }} />
         {draft ? <button type="button" className={styles.searchClear} aria-label="Clear search query" onClick={() => { setDraft(""); input.current?.focus(); }}><Icon name="close" width="15" height="15" /></button> : null}
+        {isLoading ? <span className={styles.searchProgress} aria-hidden="true" /> : null}
       </form>
     }>
-      <section className={`${styles.catalogue} ${styles.searchContent}`} aria-label={label} aria-busy={Boolean(trimmed) && (pending || trimmed !== query)}>
+      <section className={`${styles.catalogue} ${styles.searchContent}`} aria-label={label} aria-busy={isLoading}>
         {!trimmed ? <div className={styles.searchPrompt}>
           <span className={styles.searchPromptIcon} aria-hidden="true"><Icon name="search" width="22" height="22" /></span>
           <h1>{category ? `Search ${category}` : `Search ${name}`}</h1>
           <p>{category ? `Type a name or keyword above to search within ${category}.` : `Type a ${itemLabel === "properties" ? "property" : itemLabel === "products" ? "product" : "listing"} name or keyword above to find matching items.`}</p>
         </div> : <>
           <h1 className={styles.srOnly}>{label}</h1>
-          {pending || trimmed !== query ? <ListingsSkeleton search searchStatus /> : children}
+          {query ? (
+            <div className={styles.searchResults} data-loading={isLoading}>
+              {children}
+            </div>
+          ) : (
+            <div className={styles.softEnter}>
+              <ListingsSkeleton search searchStatus />
+            </div>
+          )}
         </>}
       </section>
     </ShowroomShell>
