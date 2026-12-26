@@ -591,13 +591,14 @@ video.lightboxMedia::-webkit-media-controls-fullscreen-button {
   .loadingHandoffButton { width: 100%; }
   .footer { width: calc(100% - 44px); padding: 22px 0; font-size: 0.68rem; gap: 12px; }
   .footerLinks { padding-left: 12px; gap: 11px; }
-  .detailLayout { grid-template-columns: 1fr; padding: 23px 22px 40px; gap: 24px; }
+  .detailLayout { grid-template-columns: 1fr; padding: 16px 22px 40px; gap: 18px; }
   .gallery { position: static; width: 100%; }
   .mediaStage,
   .mediaStage[data-fitted="true"] {
     width: 100%;
     max-width: 100%;
-    max-height: min(82svh, 760px);
+    max-height: min(54svh, 460px);
+    background: var(--paper);
   }
   .mediaStage .heroMedia {
     object-fit: contain;
