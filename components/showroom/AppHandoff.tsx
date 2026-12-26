@@ -45,7 +45,7 @@ export function AppHandoff({ appUrl, compact = false, merchantId, postId, surfac
         </a>
       ) : (
         <Link href="/#download" className={styles.primaryButton} onClick={() => trackHandoff("download")}>
-          Get the Kova app <Icon name="arrow-right" width="17" height="17" />
+          Chat or pay on Kova <Icon name="arrow-right" width="17" height="17" />
         </Link>
       )}
     </aside>
