@@ -40,7 +40,7 @@ export function ShowroomShell({ children, backHref, backLabel = "Back to showroo
       <footer className={styles.footer}>
         <span>{name || "Kova showroom"}</span>
         <Link href={site.url} className={styles.powered}>Powered by <img src="/brand/kova-logo-main.svg" alt="Kova" width="55" height="13" /></Link>
-        <div className={styles.footerLinks}><Link href="/privacy/">Privacy</Link><Link href="/terms/">Terms</Link></div>
+        {profilePage ? null : <div className={styles.footerLinks}><Link href="/privacy/">Privacy</Link><Link href="/terms/">Terms</Link></div>}
       </footer>
     </div>
   );

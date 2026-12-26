@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import type { ListingMedia } from "@/lib/share/data";
 import { Icon } from "./Icons";
 import styles from "./Showroom.module.css";
@@ -11,6 +12,9 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
   const [failed, setFailed] = useState<string[]>([]);
   const [loaded, setLoaded] = useState<string[]>([]);
   const [dimensions, setDimensions] = useState<Record<string, { width: number; height: number }>>({});
+  const [expanded, setExpanded] = useState(false);
+  const expandButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const selected = media[active];
   const unavailable = !selected || failed.includes(selected.url);
   const pending = !unavailable && !loaded.includes(selected.url);
@@ -28,7 +32,40 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
       markLoaded(image.src, image.naturalWidth, image.naturalHeight);
     }
   }, [markLoaded]);
-  const move = (direction: number) => setActive((index) => (index + direction + media.length) % media.length);
+  const move = useCallback((direction: number) => {
+    setActive((index) => (index + direction + media.length) % media.length);
+  }, [media.length]);
+
+  const closeExpanded = useCallback(() => {
+    setExpanded(false);
+    expandButtonRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeExpanded();
+      } else if (media.length > 1 && event.key === "ArrowLeft") {
+        event.preventDefault();
+        move(-1);
+      } else if (media.length > 1 && event.key === "ArrowRight") {
+        event.preventDefault();
+        move(1);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [closeExpanded, expanded, media.length, move]);
 
   return (
     <section className={styles.gallery} aria-label="Listing photos and videos">
@@ -48,7 +85,15 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
         ) : selected.type === "video" ? (
           <video data-capture-media key={selected.url} crossOrigin="anonymous" src={selected.url} controls playsInline preload="metadata" className={styles.heroMedia} aria-label={`${title}, video ${active + 1}`} onLoadedMetadata={(event) => markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight)} onError={() => setFailed((items) => [...items, selected.url])} />
         ) : (
-          <img data-capture-media ref={imageRef} key={selected.url} src={selected.url} alt={`${title}, photo ${active + 1}`} className={styles.heroMedia} decoding="async" fetchPriority="high" onLoad={(event) => markLoaded(selected.url, event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} onError={() => setFailed((items) => [...items, selected.url])} />
+          <button
+            ref={expandButtonRef}
+            type="button"
+            className={styles.mediaExpandButton}
+            onClick={() => setExpanded(true)}
+            aria-label={`View full screen photo ${active + 1} of ${media.length}: ${title}`}
+          >
+            <img data-capture-media ref={imageRef} key={selected.url} src={selected.url} alt={`${title}, photo ${active + 1}`} className={styles.heroMedia} decoding="async" fetchPriority="high" onLoad={(event) => markLoaded(selected.url, event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} onError={() => setFailed((items) => [...items, selected.url])} />
+          </button>
         )}
       </div>
       {media.length > 1 ? (
@@ -64,6 +109,88 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
             </button>)}
           </div>
         </>
+      ) : null}
+
+      {expanded && selected ? createPortal(
+        <div
+          className={styles.lightbox}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Full screen view of ${title}`}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeExpanded();
+          }}
+        >
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className={styles.lightboxClose}
+            onClick={closeExpanded}
+            aria-label="Close full screen view"
+          >
+            <Icon name="close" width="22" height="22" />
+          </button>
+
+          {media.length > 1 ? (
+            <button
+              type="button"
+              className={`${styles.lightboxNav} ${styles.lightboxPrev}`}
+              onClick={() => move(-1)}
+              aria-label="Previous media"
+            >
+              <Icon name="chevron-left" width="24" height="24" />
+            </button>
+          ) : null}
+
+          <div
+            className={styles.lightboxStage}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) closeExpanded();
+            }}
+          >
+            {unavailable ? (
+              <div className={styles.lightboxFallback} role="img" aria-label={`${title}: media unavailable`}>
+                <span>This media couldn’t be loaded.</span>
+              </div>
+            ) : selected.type === "video" ? (
+              <video
+                key={selected.url}
+                crossOrigin="anonymous"
+                src={selected.url}
+                controls
+                playsInline
+                autoPlay
+                className={styles.lightboxMedia}
+                aria-label={`${title}, video ${active + 1}`}
+              />
+            ) : (
+              <img
+                key={selected.url}
+                src={selected.url}
+                alt={`${title}, photo ${active + 1}`}
+                className={styles.lightboxMedia}
+                decoding="async"
+              />
+            )}
+          </div>
+
+          {media.length > 1 ? (
+            <>
+              <button
+                type="button"
+                className={`${styles.lightboxNav} ${styles.lightboxNext}`}
+                onClick={() => move(1)}
+                aria-label="Next media"
+              >
+                <Icon name="chevron-right" width="24" height="24" />
+              </button>
+              <p className={styles.lightboxCounter} aria-live="polite">
+                {active + 1} / {media.length}
+              </p>
+            </>
+          ) : null}
+        </div>,
+        document.body,
       ) : null}
     </section>
   );
