@@ -3,13 +3,11 @@ import { Suspense } from "react";
 
 import { ShareAppLinks } from "@/components/ShareAppLinks";
 import type { ResolvedMerchantShare } from "@/lib/share/data";
-import { profileShareMessage } from "@/lib/share/messages";
 import { showroomSearchPath, type ShowroomQuery } from "@/lib/share/navigation";
 import { AppHandoff } from "./AppHandoff";
 import { Icon } from "./Icons";
 import { ListingImage } from "./ListingImage";
 import { MerchantListings } from "./MerchantListings";
-import { ShareButton } from "./ShareButton";
 import { ShowroomShell } from "./ShowroomShell";
 import { ListingsSkeleton } from "./LoadingSkeletons";
 import styles from "./Showroom.module.css";
@@ -24,7 +22,6 @@ export function MerchantShowroom({ merchant, query, basePath, username }: { merc
     /\b(agent|realtor|landlord|property|housing|real estate)\b/i.test(merchant.category ?? "")
       ? "agent"
       : "vendor";
-  const shareMessage = profileShareMessage(accountRole);
 
   return (
     <ShowroomShell
@@ -36,15 +33,6 @@ export function MerchantShowroom({ merchant, query, basePath, username }: { merc
       <ShareAppLinks appUrl={merchant.appUrl} />
       <section className={styles.profile} aria-labelledby="showroom-name">
         <div className={styles.profileTools}>
-          <ShareButton
-            url={merchant.canonicalUrl}
-            title={`${displayName} on Kova`}
-            text={shareMessage}
-            merchantId={merchant.id}
-            surface="showroom"
-            iconOnly
-            ariaLabel={`Share ${displayName}`}
-          />
           <Link href={showroomSearchPath(merchant.kind, merchant.id, undefined, undefined, basePath)} prefetch={false} className={styles.iconLink} aria-label={`Search ${displayName}`}><Icon name="search" width="23" height="23" /></Link>
         </div>
         <div className={styles.avatar}>

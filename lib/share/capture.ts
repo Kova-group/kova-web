@@ -146,25 +146,15 @@ async function captureMedia(post: ResolvedPostShare): Promise<{
   return { source: null, width: 0, height: 0, note: null };
 }
 
-async function loadOwnerAvatar(url: string | null): Promise<HTMLImageElement | null> {
-  if (!url) return null;
-  try {
-    return await loadImage(`/api/share-media/?src=${encodeURIComponent(url)}`);
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Draw the complete vertical capture export.
  * Preview, Copy Image, Download Image, and native Share all use these exact PNG bytes.
  */
 export async function captureListingCard(post: ResolvedPostShare): Promise<CapturedListing> {
   await document.fonts.load('700 32px "Nunito Sans Variable"');
-  const [media, logo, avatar] = await Promise.all([
+  const [media, logo] = await Promise.all([
     captureMedia(post),
     loadImage("/brand/kova-logo-main.svg"),
-    loadOwnerAvatar(post.merchantAvatarUrl),
   ]);
 
   const canvas = document.createElement("canvas");
@@ -176,72 +166,57 @@ export async function captureListingCard(post: ResolvedPostShare): Promise<Captu
   const ink = "#1a1a2e";
   const muted = "#6e6981";
   const forest = "#0c4317";
-  const brand = "#2c9b43";
-  const brandDark = "#098d4d";
   const isProperty = post.postType === "PROPERTY";
   const font = (weight: number, size: number) => `${weight} ${size}px "Nunito Sans Variable", "Nunito Sans", sans-serif`;
 
-  const x = 68;
-  const contentWidth = 944;
+  const cardX = 26;
+  const cardTop = 26;
+  const cardWidth = 1028;
+  const padX = 52;
+  const x = cardX + padX;
+  const contentWidth = cardWidth - padX * 2;
   ctx.textBaseline = "top";
 
-  // Top header with Kova logo and listing tag.
-  const logoHeight = 166 * logo.naturalHeight / logo.naturalWidth;
-  ctx.drawImage(logo, x, 64, 166, logoHeight);
-  ctx.font = font(700, 17);
-  ctx.fillStyle = muted;
-  ctx.textAlign = "right";
-  ctx.fillText(isProperty ? "PROPERTY ON KOVA" : "FOUND ON KOVA", x + contentWidth, 74);
-  ctx.textAlign = "left";
-
-  // Vertical upper section: product/property image or video snapshot (never stretched).
-  const mediaTop = 142;
-  let mediaHeight = 680;
+  // Full-width upper media section: fills the card width while preserving aspect ratio.
+  let mediaHeight = 760;
   if (media.source && media.width > 0 && media.height > 0) {
     const ratio = media.height / media.width;
-    // Adapt frame height nicely between 540px (wide) and 920px (portrait).
-    mediaHeight = Math.round(Math.max(540, Math.min(920, contentWidth * ratio)));
+    mediaHeight = Math.round(Math.max(520, Math.min(1080, cardWidth * ratio)));
   }
 
-  rounded(ctx, x, mediaTop, contentWidth, mediaHeight, 26);
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardTop, cardWidth, mediaHeight, [30, 30, 0, 0]);
   ctx.fillStyle = "#f4f5f7";
   ctx.fill();
+  ctx.clip();
 
   if (media.source) {
-    const scale = Math.min(contentWidth / media.width, mediaHeight / media.height);
+    // Fill the entire width of the card without stretching or distortion.
+    const scale = Math.max(cardWidth / media.width, mediaHeight / media.height);
     const drawWidth = media.width * scale;
     const drawHeight = media.height * scale;
-    const drawX = x + (contentWidth - drawWidth) / 2;
-    const drawY = mediaTop + (mediaHeight - drawHeight) / 2;
-
-    ctx.save();
-    rounded(ctx, x, mediaTop, contentWidth, mediaHeight, 26);
-    ctx.clip();
+    const drawX = cardX + (cardWidth - drawWidth) / 2;
+    const drawY = cardTop + (mediaHeight - drawHeight) / 2;
     ctx.drawImage(media.source, drawX, drawY, drawWidth, drawHeight);
-    ctx.restore();
   } else {
-    ctx.drawImage(logo, 420, mediaTop + mediaHeight / 2 - 46, 240, 240 * logo.naturalHeight / logo.naturalWidth);
+    const logoWidth = 240;
+    const logoHeight = logoWidth * logo.naturalHeight / logo.naturalWidth;
+    ctx.drawImage(logo, cardX + (cardWidth - logoWidth) / 2, cardTop + mediaHeight / 2 - 42, logoWidth, logoHeight);
     ctx.font = font(600, 22);
     ctx.fillStyle = muted;
     ctx.textAlign = "center";
-    ctx.fillText(post.videoCount > 0 ? "Video listing" : "Listing on Kova", 540, mediaTop + mediaHeight / 2 + 34);
+    ctx.fillText(post.videoCount > 0 ? "Video listing" : "Listing on Kova", 540, cardTop + mediaHeight / 2 + 34);
     ctx.textAlign = "left";
   }
-
-  // Subtle frame stroke.
-  ctx.save();
-  rounded(ctx, x, mediaTop, contentWidth, mediaHeight, 26);
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = "rgba(26, 26, 46, 0.08)";
-  ctx.stroke();
   ctx.restore();
 
-  // Kova cover tag overlaid in the upper section corner.
+  // Subtle Kova cover tag overlaid on the image.
   const tagText = isProperty ? "Kova Property" : "Kova Market";
   ctx.font = font(700, 19);
   const tagWidth = ctx.measureText(tagText).width + 38;
-  const tagX = x + 22;
-  const tagY = mediaTop + mediaHeight - 62;
+  const tagX = cardX + 26;
+  const tagY = cardTop + mediaHeight - 66;
   ctx.save();
   rounded(ctx, tagX, tagY, tagWidth, 42, 999);
   ctx.fillStyle = "rgba(18, 18, 31, 0.78)";
@@ -252,79 +227,14 @@ export async function captureListingCard(post: ResolvedPostShare): Promise<Captu
   ctx.restore();
   ctx.textBaseline = "top";
 
-  // Clearly defined information section underneath.
-  let cursor = mediaTop + mediaHeight + 42;
-
-  // Owner identity row (profile picture + @username ONLY, never full name).
-  const ownerHandle = post.merchantUsername ? `@${post.merchantUsername}` : null;
-  if (avatar || ownerHandle) {
-    const avatarSize = 58;
-    if (avatar) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(x + avatarSize / 2, cursor + avatarSize / 2, avatarSize / 2, 0, Math.PI * 2);
-      ctx.closePath();
-      ctx.clip();
-      const s = Math.max(avatarSize / avatar.naturalWidth, avatarSize / avatar.naturalHeight);
-      const aw = avatar.naturalWidth * s;
-      const ah = avatar.naturalHeight * s;
-      ctx.drawImage(
-        avatar,
-        x + (avatarSize - aw) / 2,
-        cursor + (avatarSize - ah) / 2,
-        aw,
-        ah,
-      );
-      ctx.restore();
-      ctx.beginPath();
-      ctx.arc(x + avatarSize / 2, cursor + avatarSize / 2, avatarSize / 2, 0, Math.PI * 2);
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = "rgba(26, 26, 46, 0.12)";
-      ctx.stroke();
-    } else if (ownerHandle) {
-      ctx.beginPath();
-      ctx.arc(x + avatarSize / 2, cursor + avatarSize / 2, avatarSize / 2, 0, Math.PI * 2);
-      ctx.fillStyle = "#e8ffe8";
-      ctx.fill();
-      ctx.font = font(700, 26);
-      ctx.fillStyle = forest;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText((post.merchantUsername?.[0] ?? "K").toUpperCase(), x + avatarSize / 2, cursor + avatarSize / 2);
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-    }
-
-    const handleX = x + avatarSize + 16;
-    if (ownerHandle) {
-      ctx.font = font(700, 25);
-      ctx.fillStyle = ink;
-      ctx.fillText(ownerHandle, handleX, cursor + 6);
-    }
-    ctx.font = font(600, 18);
-    ctx.fillStyle = brandDark;
-    ctx.fillText(post.category || post.eyebrow, handleX, cursor + (ownerHandle ? 35 : 18));
-    cursor += avatarSize + 28;
-  } else {
-    ctx.fillStyle = brandDark;
-    ctx.font = font(700, 20);
-    cursor = write(ctx, post.category || post.eyebrow, x, cursor, contentWidth, 28, 1) + 16;
-  }
-
-  // Soft divider separating image/owner from listing details.
-  ctx.strokeStyle = "rgba(26, 26, 46, 0.08)";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(x, cursor);
-  ctx.lineTo(x + contentWidth, cursor);
-  ctx.stroke();
-  cursor += 28;
+  // Clean information section directly underneath the image.
+  let cursor = cardTop + mediaHeight + 44;
 
   // Title / Property Type.
   const headingText = isProperty ? (post.category || post.title) : post.title;
   ctx.fillStyle = ink;
-  ctx.font = font(800, 44);
-  cursor = write(ctx, headingText, x, cursor, contentWidth, 54, 3) + 12;
+  ctx.font = font(800, 46);
+  cursor = write(ctx, headingText, x, cursor, contentWidth, 56, 3) + 12;
 
   if (isProperty && post.category && post.title && post.title.toLowerCase() !== post.category.toLowerCase()) {
     ctx.fillStyle = "#3d3a4d";
@@ -335,11 +245,11 @@ export async function captureListingCard(post: ResolvedPostShare): Promise<Captu
   // Price.
   if (post.price) {
     ctx.fillStyle = forest;
-    ctx.font = font(800, 40);
-    cursor = write(ctx, post.price, x, cursor + 4, contentWidth, 48, 2) + 16;
+    ctx.font = font(800, 42);
+    cursor = write(ctx, post.price, x, cursor + 4, contentWidth, 50, 2) + 16;
   }
 
-  // Location & listing type (especially prominent for properties).
+  // Location & listing type / condition.
   const metaLine = isProperty
     ? [post.listingType, post.location].filter(Boolean).join(" · ")
     : [post.condition, post.location].filter(Boolean).join(" · ");
@@ -357,7 +267,7 @@ export async function captureListingCard(post: ResolvedPostShare): Promise<Captu
 
   // Description section.
   if (post.description) {
-    cursor += 18;
+    cursor += 20;
     ctx.fillStyle = ink;
     ctx.font = font(700, 19);
     ctx.fillText(isProperty ? "PROPERTY DESCRIPTION" : "ABOUT THIS PRODUCT", x, cursor);
@@ -387,26 +297,8 @@ export async function captureListingCard(post: ResolvedPostShare): Promise<Captu
     cursor += 88;
   }
 
-  // Footer with Kova link.
-  const footerY = cursor + 44;
-  ctx.strokeStyle = "#e5e7eb";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(x, footerY);
-  ctx.lineTo(x + contentWidth, footerY);
-  ctx.stroke();
-
-  ctx.fillStyle = forest;
-  ctx.font = font(800, 24);
-  ctx.fillText("View this listing on Kova", x, footerY + 24);
-  ctx.fillStyle = muted;
-  ctx.font = font(500, 19);
-  const linkEnd = write(ctx, post.canonicalUrl, x, footerY + 62, contentWidth, 27, 2);
-  ctx.fillStyle = brand;
-  rounded(ctx, x, linkEnd + 16, 68, 5, 3);
-  ctx.fill();
-
-  const totalHeight = Math.min(2400, linkEnd + 74);
+  const cardBottomPadding = 52;
+  const totalHeight = Math.min(2400, cursor + cardBottomPadding + cardTop);
   const output = document.createElement("canvas");
   output.width = 1080;
   output.height = totalHeight;
@@ -414,13 +306,18 @@ export async function captureListingCard(post: ResolvedPostShare): Promise<Captu
   if (!outputCtx) throw new Error("Couldn’t prepare the card.");
   outputCtx.fillStyle = "#f4f5f7";
   outputCtx.fillRect(0, 0, output.width, output.height);
-  rounded(outputCtx, 26, 26, 1028, output.height - 52, 30);
+  rounded(outputCtx, cardX, cardTop, cardWidth, output.height - cardTop * 2, 30);
   outputCtx.fillStyle = "#ffffff";
   outputCtx.fill();
+  outputCtx.save();
+  rounded(outputCtx, cardX, cardTop, cardWidth, output.height - cardTop * 2, 30);
+  outputCtx.clip();
+  outputCtx.drawImage(canvas, 0, 0, 1080, totalHeight, 0, 0, 1080, totalHeight);
+  outputCtx.restore();
+  rounded(outputCtx, cardX, cardTop, cardWidth, output.height - cardTop * 2, 30);
   outputCtx.lineWidth = 1.5;
   outputCtx.strokeStyle = "rgba(26, 26, 46, 0.08)";
   outputCtx.stroke();
-  outputCtx.drawImage(canvas, 0, 0, 1080, totalHeight, 0, 0, 1080, totalHeight);
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     output.toBlob(
