@@ -5,7 +5,7 @@ import { site } from "@/lib/site";
 import { Icon } from "./Icons";
 import styles from "./Showroom.module.css";
 
-export function ShowroomShell({ children, backHref, backLabel = "Back to showroom", name, pendingBack = false, backIconOnly = false, searchPage = false, headerContent }: {
+export function ShowroomShell({ children, backHref, backLabel = "Back to showroom", name, pendingBack = false, backIconOnly = false, searchPage = false, profilePage = false, headerContent }: {
   children: ReactNode;
   backHref?: string;
   backLabel?: string;
@@ -13,10 +13,14 @@ export function ShowroomShell({ children, backHref, backLabel = "Back to showroo
   pendingBack?: boolean;
   backIconOnly?: boolean;
   searchPage?: boolean;
+  profilePage?: boolean;
   headerContent?: ReactNode;
 }) {
   return (
-    <div className={`${styles.shell}${searchPage ? ` ${styles.searchPage}` : ""}`}>
+    <div
+      className={`${styles.shell}${searchPage ? ` ${styles.searchPage}` : ""}${profilePage ? ` ${styles.profileScope}` : ""}`}
+      data-kova-profile={profilePage ? "true" : undefined}
+    >
       {backHref || pendingBack ? <header className={`${styles.header}${searchPage ? ` ${styles.searchHeader}` : ""}`}>
         <div className={styles.headerInner}>
           {backHref ? (

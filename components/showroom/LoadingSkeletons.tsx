@@ -57,7 +57,7 @@ export function ListingsSkeleton({ search = false, searchStatus = false }: { sea
 
 function MerchantPageSkeleton() {
   return (
-    <ShowroomShell>
+    <ShowroomShell profilePage>
       <div role="status" aria-label="Loading showroom" aria-busy="true" data-loading-screen="showroom">
         <span className={styles.srOnly}>Loading showroom</span>
         <div aria-hidden="true">

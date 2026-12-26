@@ -18,7 +18,7 @@ export function MerchantShowroom({ merchant, query, basePath, username }: { merc
   const badge = merchant.isVerified ? "/brand/verified-blue.svg" : null;
 
   return (
-    <ShowroomShell name={displayName}>
+    <ShowroomShell name={displayName} profilePage>
       <ShareAppLinks appUrl={merchant.appUrl} />
       <section className={styles.profile} aria-labelledby="showroom-name">
         <div className={styles.profileTools}>
