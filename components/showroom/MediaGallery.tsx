@@ -6,20 +6,27 @@ import { createPortal } from "react-dom";
 import type { ListingMedia } from "@/lib/share/data";
 import { Icon } from "./Icons";
 import styles from "./Showroom.module.css";
+import { getCachedThumbnail } from "./videoPreviewManager";
 
 export function MediaGallery({ media, title }: { media: ListingMedia[]; title: string }) {
   const [active, setActive] = useState(0);
   const [failed, setFailed] = useState<string[]>([]);
   const [loaded, setLoaded] = useState<string[]>([]);
   const [dimensions, setDimensions] = useState<Record<string, { width: number; height: number }>>({});
+  const [videoPosters, setVideoPosters] = useState<Record<string, string>>({});
   const [expanded, setExpanded] = useState(false);
   const expandButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const inlineVideoRef = useRef<HTMLVideoElement | null>(null);
+  const lightboxStartTimeRef = useRef(0);
   const selected = media[active];
   const unavailable = !selected || failed.includes(selected.url);
   const pending = !unavailable && !loaded.includes(selected.url);
   const size = selected ? dimensions[selected.url] : undefined;
+  const cachedPoster = selected?.type === "video" ? videoPosters[selected.url] : undefined;
+  const markFailed = useCallback((url: string) => {
+    setFailed((items) => items.includes(url) ? items : [...items, url]);
+  }, []);
   const markLoaded = useCallback((url: string, width: number, height: number) => {
     setLoaded((items) => items.includes(url) ? items : [...items, url]);
     if (width > 0 && height > 0) {
@@ -33,7 +40,56 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
       markLoaded(image.src, image.naturalWidth, image.naturalHeight);
     }
   }, [markLoaded]);
+  const videoRef = useCallback((video: HTMLVideoElement | null) => {
+    inlineVideoRef.current = video;
+    // Cached or pre-hydration videos can reach readyState >= 1 before React attaches event handlers.
+    if (video && selected?.type === "video" && video.readyState >= 1) {
+      markLoaded(selected.url, video.videoWidth, video.videoHeight);
+    }
+  }, [markLoaded, selected]);
+  const lightboxVideoRef = useCallback((video: HTMLVideoElement | null) => {
+    if (!video) return;
+    const startTime = lightboxStartTimeRef.current;
+    if (startTime > 0 && Math.abs(video.currentTime - startTime) > 0.5) {
+      const seek = () => {
+        try {
+          video.currentTime = startTime;
+        } catch {
+          // Ignore seek errors on streams without random access.
+        }
+      };
+      if (video.readyState >= 1) seek();
+      else video.addEventListener("loadedmetadata", seek, { once: true });
+    }
+  }, []);
+
+  // Reuse any thumbnail already extracted on the profile page so the video never flashes blank.
+  useEffect(() => {
+    if (selected?.type !== "video") return;
+    const url = selected.url;
+    const cached = getCachedThumbnail(url);
+    if (cached?.status === "ok") {
+      const id = window.requestAnimationFrame(() => {
+        setVideoPosters((items) => (items[url] === cached.dataUrl ? items : { ...items, [url]: cached.dataUrl }));
+      });
+      return () => window.cancelAnimationFrame(id);
+    }
+  }, [selected]);
+
+  // Safety check in case a video finishes loading metadata between render and effect commit.
+  useEffect(() => {
+    if (selected?.type !== "video") return;
+    const video = inlineVideoRef.current;
+    if (video && video.readyState >= 1) {
+      const id = window.requestAnimationFrame(() => {
+        markLoaded(selected.url, video.videoWidth, video.videoHeight);
+      });
+      return () => window.cancelAnimationFrame(id);
+    }
+  }, [markLoaded, selected]);
+
   const move = useCallback((direction: number) => {
+    lightboxStartTimeRef.current = 0;
     setActive((index) => (index + direction + media.length) % media.length);
   }, [media.length]);
 
@@ -76,7 +132,9 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
         data-fitted={Boolean(size) && !unavailable}
         style={size ? { "--media-aspect": size.width / size.height } as CSSProperties : undefined}
       >
-        {pending ? <div className={`${styles.imageShimmer} ${styles.skeleton}`} aria-hidden="true" /> : null}
+        {pending && !(selected?.type === "video" && cachedPoster) ? (
+          <div className={`${styles.imageShimmer} ${styles.skeleton}`} aria-hidden="true" />
+        ) : null}
         {unavailable ? (
           <div className={styles.galleryFallback} role="img" aria-label={`${title}: media unavailable`}>
             <img src="/brand/kova-logo-main.svg" alt="" width="115" height="28" />
@@ -87,25 +145,32 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
           <>
             <video
               data-capture-media
-              ref={inlineVideoRef}
+              ref={videoRef}
               key={selected.url}
               crossOrigin="anonymous"
               src={selected.url}
+              poster={cachedPoster}
               controls
               controlsList="nofullscreen"
               playsInline
-              preload="metadata"
+              preload="auto"
               className={styles.heroMedia}
               aria-label={`${title}, video ${active + 1}`}
               onLoadedMetadata={(event) => markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight)}
-              onError={() => setFailed((items) => [...items, selected.url])}
+              onLoadedData={(event) => markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight)}
+              onCanPlay={(event) => markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight)}
+              onPlay={(event) => markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight)}
+              onPlaying={(event) => markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight)}
+              onError={() => markFailed(selected.url)}
             />
             <button
               ref={expandButtonRef}
               type="button"
               className={styles.videoExpandButton}
               onClick={() => {
-                inlineVideoRef.current?.pause();
+                const video = inlineVideoRef.current;
+                lightboxStartTimeRef.current = video && Number.isFinite(video.currentTime) ? video.currentTime : 0;
+                video?.pause();
                 setExpanded(true);
               }}
               aria-label={`Expand video ${active + 1} of ${media.length} to full screen: ${title}`}
@@ -122,7 +187,7 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
             onClick={() => setExpanded(true)}
             aria-label={`View full screen photo ${active + 1} of ${media.length}: ${title}`}
           >
-            <img data-capture-media ref={imageRef} key={selected.url} src={selected.url} alt={`${title}, photo ${active + 1}`} className={styles.heroMedia} decoding="async" fetchPriority="high" onLoad={(event) => markLoaded(selected.url, event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} onError={() => setFailed((items) => [...items, selected.url])} />
+            <img data-capture-media ref={imageRef} key={selected.url} src={selected.url} alt={`${title}, photo ${active + 1}`} className={styles.heroMedia} decoding="async" fetchPriority="high" onLoad={(event) => markLoaded(selected.url, event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} onError={() => markFailed(selected.url)} />
           </button>
         )}
       </div>
@@ -135,7 +200,7 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
           </div>
           <div className={styles.thumbnails} aria-label="Choose media">
             {media.map((item, index) => <button key={item.url} type="button" onClick={() => setActive(index)} className={`${styles.thumbnail} ${active === index ? styles.thumbnailActive : ""}`} aria-label={`View ${item.type === "video" ? "video" : "photo"} ${index + 1}`} aria-pressed={active === index}>
-              {item.type === "video" ? <Icon name="play" width="21" height="21" /> : failed.includes(item.url) ? <span>{index + 1}</span> : <img src={item.url} alt="" loading="lazy" onError={() => setFailed((items) => [...items, item.url])} />}
+              {item.type === "video" ? <Icon name="play" width="21" height="21" /> : failed.includes(item.url) ? <span>{index + 1}</span> : <img src={item.url} alt="" loading="lazy" onError={() => markFailed(item.url)} />}
             </button>)}
           </div>
         </>
@@ -184,15 +249,19 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
               </div>
             ) : selected.type === "video" ? (
               <video
+                ref={lightboxVideoRef}
                 key={selected.url}
                 crossOrigin="anonymous"
                 src={selected.url}
+                poster={cachedPoster}
                 controls
                 controlsList="nofullscreen"
                 playsInline
                 autoPlay
+                preload="auto"
                 className={styles.lightboxMedia}
                 aria-label={`${title}, video ${active + 1}`}
+                onError={() => markFailed(selected.url)}
               />
             ) : (
               <img
