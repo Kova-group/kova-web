@@ -72,6 +72,94 @@ function write(ctx: CanvasRenderingContext2D, value: string, x: number, y: numbe
   return y;
 }
 
+function captureHighResVideoFrame(url: string): Promise<{ source: HTMLCanvasElement; width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    if (typeof document === "undefined" || !url) {
+      resolve(null);
+      return;
+    }
+
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.setAttribute("playsinline", "");
+    video.preload = "auto";
+    video.crossOrigin = "anonymous";
+
+    let settled = false;
+    const cleanup = () => {
+      window.clearTimeout(timer);
+      video.onloadedmetadata = null;
+      video.onseeked = null;
+      video.onloadeddata = null;
+      video.onerror = null;
+      video.removeAttribute("src");
+      try {
+        video.load();
+      } catch {
+        // Ignore teardown issues.
+      }
+    };
+
+    const finish = (value: { source: HTMLCanvasElement; width: number; height: number } | null) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(value);
+    };
+
+    const draw = () => {
+      if (settled || !video.videoWidth || !video.videoHeight) return;
+      try {
+        const scale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          finish(null);
+          return;
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        // Ensure the frame is CORS-clean before returning it.
+        ctx.getImageData(0, 0, 1, 1);
+        finish({ source: canvas, width: canvas.width, height: canvas.height });
+      } catch {
+        finish(null);
+      }
+    };
+
+    const timer = window.setTimeout(() => {
+      if (video.readyState >= 2) draw();
+      else finish(null);
+    }, 10000);
+
+    video.onloadedmetadata = () => {
+      const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+      const target = duration > 0 ? Math.min(0.25, duration * 0.1) : 0.1;
+      try {
+        video.currentTime = target;
+      } catch {
+        if (video.readyState >= 2) draw();
+      }
+    };
+    video.onseeked = draw;
+    video.onloadeddata = () => {
+      if (video.currentTime === 0 && video.readyState >= 2) draw();
+    };
+    video.onerror = () => finish(null);
+
+    video.src = url;
+    try {
+      video.load();
+    } catch {
+      finish(null);
+    }
+  });
+}
+
 async function captureMedia(post: ResolvedPostShare): Promise<{
   source: CanvasImageSource | null;
   width: number;
@@ -94,13 +182,19 @@ async function captureMedia(post: ResolvedPostShare): Promise<{
         canvas.height = Math.round(active.videoHeight * scale);
         const ctx = canvas.getContext("2d");
         if (ctx) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
           ctx.drawImage(active, 0, 0, canvas.width, canvas.height);
           ctx.getImageData(0, 0, 1, 1);
           return { source: canvas, width: canvas.width, height: canvas.height, note };
         }
       } catch {
-        // Fall through to thumbnail extractor or genuine photo.
+        // Fall through to high-res frame extraction or genuine photo.
       }
+    }
+    const highRes = await captureHighResVideoFrame(activeUrl || "");
+    if (highRes) {
+      return { source: highRes.source, width: highRes.width, height: highRes.height, note };
     }
     const extracted = await extractVideoThumbnail(activeUrl || "");
     if (extracted.status === "ok") {
@@ -123,9 +217,13 @@ async function captureMedia(post: ResolvedPostShare): Promise<{
     return { source: image, width: image.naturalWidth, height: image.naturalHeight, note };
   }
 
-  // 3. Video-only listing (e.g., user clicked Capture before video finished loading).
+  // 3. Video-only listing (extract a crisp full-res frame instead of the small 480px card thumbnail).
   const firstVideo = post.media.find((item) => item.type === "video");
   if (firstVideo) {
+    const highRes = await captureHighResVideoFrame(firstVideo.url);
+    if (highRes) {
+      return { source: highRes.source, width: highRes.width, height: highRes.height, note: null };
+    }
     const extracted = await extractVideoThumbnail(firstVideo.url);
     if (extracted.status === "ok") {
       try {
@@ -157,11 +255,15 @@ export async function captureListingCard(post: ResolvedPostShare): Promise<Captu
     loadImage("/brand/kova-logo-main.svg"),
   ]);
 
+  const exportScale = 1.5;
   const canvas = document.createElement("canvas");
-  canvas.width = 1080;
-  canvas.height = 2400;
+  canvas.width = Math.round(1080 * exportScale);
+  canvas.height = Math.round(2400 * exportScale);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Your browser couldn’t create the card. Please try another browser.");
+  ctx.scale(exportScale, exportScale);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
 
   const ink = "#1a1a2e";
   const muted = "#6e6981";
@@ -327,21 +429,34 @@ export async function captureListingCard(post: ResolvedPostShare): Promise<Captu
   const cardBottomPadding = 52;
   const totalHeight = Math.min(2400, cursor + cardBottomPadding + cardTop);
   const output = document.createElement("canvas");
-  output.width = 1080;
-  output.height = totalHeight;
+  output.width = Math.round(1080 * exportScale);
+  output.height = Math.round(totalHeight * exportScale);
   const outputCtx = output.getContext("2d");
   if (!outputCtx) throw new Error("Couldn’t prepare the card.");
+  outputCtx.scale(exportScale, exportScale);
+  outputCtx.imageSmoothingEnabled = true;
+  outputCtx.imageSmoothingQuality = "high";
   outputCtx.fillStyle = "#f4f5f7";
-  outputCtx.fillRect(0, 0, output.width, output.height);
-  rounded(outputCtx, cardX, cardTop, cardWidth, output.height - cardTop * 2, 30);
+  outputCtx.fillRect(0, 0, 1080, totalHeight);
+  rounded(outputCtx, cardX, cardTop, cardWidth, totalHeight - cardTop * 2, 30);
   outputCtx.fillStyle = "#ffffff";
   outputCtx.fill();
   outputCtx.save();
-  rounded(outputCtx, cardX, cardTop, cardWidth, output.height - cardTop * 2, 30);
+  rounded(outputCtx, cardX, cardTop, cardWidth, totalHeight - cardTop * 2, 30);
   outputCtx.clip();
-  outputCtx.drawImage(canvas, 0, 0, 1080, totalHeight, 0, 0, 1080, totalHeight);
+  outputCtx.drawImage(
+    canvas,
+    0,
+    0,
+    canvas.width,
+    Math.round(totalHeight * exportScale),
+    0,
+    0,
+    1080,
+    totalHeight,
+  );
   outputCtx.restore();
-  rounded(outputCtx, cardX, cardTop, cardWidth, output.height - cardTop * 2, 30);
+  rounded(outputCtx, cardX, cardTop, cardWidth, totalHeight - cardTop * 2, 30);
   outputCtx.lineWidth = 1.5;
   outputCtx.strokeStyle = "rgba(26, 26, 46, 0.08)";
   outputCtx.stroke();

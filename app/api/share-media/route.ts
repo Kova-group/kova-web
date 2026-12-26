@@ -44,8 +44,8 @@ export async function GET(request: Request) {
 
     const bytes = await sharp(Buffer.concat(chunks), { limitInputPixels: 40000000 })
       .rotate()
-      .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
-      .png()
+      .resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true })
+      .png({ compressionLevel: 6 })
       .toBuffer();
     return new Response(new Uint8Array(bytes), {
       headers: {
