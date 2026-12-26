@@ -228,25 +228,52 @@ export async function captureListingCard(post: ResolvedPostShare): Promise<Captu
   ctx.textBaseline = "top";
 
   // Clean information section directly underneath the image.
-  let cursor = cardTop + mediaHeight + 44;
+  const headerTop = cardTop + mediaHeight + 44;
+  let cursor = headerTop;
+
+  // Compact "Powered by [Kova]" badge aligned on the right beside title & price.
+  const poweredLabel = "Powered by";
+  const poweredLogoWidth = 84;
+  const poweredLogoHeight = poweredLogoWidth * logo.naturalHeight / logo.naturalWidth;
+  const poweredGap = 8;
+  ctx.font = font(500, 17);
+  const poweredTextWidth = ctx.measureText(poweredLabel).width;
+  const poweredTotalWidth = poweredTextWidth + poweredGap + poweredLogoWidth;
+  const poweredX = x + contentWidth - poweredTotalWidth;
+  const poweredCenterY = headerTop + 26;
+  ctx.save();
+  ctx.fillStyle = muted;
+  ctx.textBaseline = "middle";
+  ctx.fillText(poweredLabel, poweredX, poweredCenterY);
+  ctx.drawImage(
+    logo,
+    poweredX + poweredTextWidth + poweredGap,
+    poweredCenterY - poweredLogoHeight / 2,
+    poweredLogoWidth,
+    poweredLogoHeight,
+  );
+  ctx.restore();
+  ctx.textBaseline = "top";
+
+  const headingWidth = contentWidth - poweredTotalWidth - 28;
 
   // Title / Property Type.
   const headingText = isProperty ? (post.category || post.title) : post.title;
   ctx.fillStyle = ink;
   ctx.font = font(800, 46);
-  cursor = write(ctx, headingText, x, cursor, contentWidth, 56, 3) + 12;
+  cursor = write(ctx, headingText, x, cursor, headingWidth, 56, 3) + 12;
 
   if (isProperty && post.category && post.title && post.title.toLowerCase() !== post.category.toLowerCase()) {
     ctx.fillStyle = "#3d3a4d";
     ctx.font = font(600, 26);
-    cursor = write(ctx, post.title, x, cursor, contentWidth, 35, 2) + 10;
+    cursor = write(ctx, post.title, x, cursor, headingWidth, 35, 2) + 10;
   }
 
   // Price.
   if (post.price) {
     ctx.fillStyle = forest;
     ctx.font = font(800, 42);
-    cursor = write(ctx, post.price, x, cursor + 4, contentWidth, 50, 2) + 16;
+    cursor = write(ctx, post.price, x, cursor + 4, headingWidth, 50, 2) + 16;
   }
 
   // Location & listing type / condition.
