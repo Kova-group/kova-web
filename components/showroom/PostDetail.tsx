@@ -37,7 +37,14 @@ export function PostDetail({ post, from, basePath }: { post: ResolvedPostShare; 
           {!isProduct && post.rentForTwo ? <p className={styles.twoYearRent}><span>Rent for two</span><strong>{post.rentForTwo}</strong></p> : null}
           {post.amenities.length > 0 ? <section className={styles.detailSection}><h2>Amenities</h2><ul className={styles.amenities}>{post.amenities.map((amenity, index) => <li key={`${amenity}-${index}`}>{amenity}</li>)}</ul></section> : null}
           <div className={styles.detailCapture}><CaptureButton key={post.id} post={post} /></div>
-          <AppHandoff appUrl={post.appUrl} compact merchantId={post.merchantId} postId={post.id} surface="post_detail" />
+          <AppHandoff
+            appUrl={post.appUrl}
+            compact
+            merchantId={post.merchantId}
+            postId={post.id}
+            surface="post_detail"
+            accountRole={isProduct ? "vendor" : "agent"}
+          />
         </div>
       </article>
     </ShowroomShell>

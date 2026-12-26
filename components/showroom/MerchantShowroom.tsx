@@ -16,6 +16,12 @@ export function MerchantShowroom({ merchant, query, basePath, username }: { merc
   const displayName = merchant.handle || merchant.title;
   const initials = merchant.title.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   const badge = merchant.isVerified ? "/brand/verified-blue.svg" : null;
+  const accountRole =
+    merchant.kind === "agent" ||
+    merchant.eyebrow.toLowerCase() === "agent" ||
+    /\b(agent|realtor|landlord|property|housing|real estate)\b/i.test(merchant.category ?? "")
+      ? "agent"
+      : "vendor";
 
   return (
     <ShowroomShell name={displayName} profilePage>
@@ -37,7 +43,14 @@ export function MerchantShowroom({ merchant, query, basePath, username }: { merc
           <MerchantListings merchant={merchant} query={query} basePath={basePath} username={username ?? merchant.username} />
         </Suspense>
       </section>
-      <div className={styles.handoffWrap}><AppHandoff appUrl={merchant.appUrl} merchantId={merchant.id} surface="showroom" /></div>
+      <div className={styles.handoffWrap}>
+        <AppHandoff
+          appUrl={merchant.appUrl}
+          merchantId={merchant.id}
+          surface="showroom"
+          accountRole={accountRole}
+        />
+      </div>
     </ShowroomShell>
   );
 }
