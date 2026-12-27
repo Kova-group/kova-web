@@ -49,6 +49,8 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
   const [loaded, setLoaded] = useState<string[]>([]);
   const [dimensions, setDimensions] = useState<Record<string, { width: number; height: number }>>({});
   const [videoPosters, setVideoPosters] = useState<Record<string, string>>({});
+  const [videoBuffering, setVideoBuffering] = useState(false);
+  const [lightboxBuffering, setLightboxBuffering] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const expandButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -125,6 +127,8 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
 
   const move = useCallback((direction: number) => {
     lightboxStartTimeRef.current = 0;
+    setVideoBuffering(false);
+    setLightboxBuffering(false);
     setActive((index) => (index + direction + media.length) % media.length);
   }, [media.length]);
 
@@ -163,12 +167,15 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
     <section className={styles.gallery} aria-label="Listing photos and videos">
       <div
         className={styles.mediaStage}
-        aria-busy={pending}
+        aria-busy={pending || videoBuffering}
         data-fitted={Boolean(size) && !unavailable}
         style={size ? { "--media-aspect": size.width / size.height } as CSSProperties : undefined}
       >
         {pending && !(selected?.type === "video" && cachedPoster) ? (
-          <div className={`${styles.imageShimmer} ${styles.skeleton}`} aria-hidden="true" />
+          <div className={`${styles.imageShimmer} ${styles.skeleton} ${styles.videoShimmerOverlay}`} aria-hidden="true" />
+        ) : null}
+        {selected?.type === "video" && videoBuffering && !pending && !unavailable ? (
+          <div className={styles.videoBufferingOverlay} aria-hidden="true" />
         ) : null}
         {unavailable ? (
           <div className={styles.galleryFallback} role="img" aria-label={`${title}: media unavailable`}>
@@ -189,14 +196,30 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
               controlsList="nofullscreen"
               playsInline
               preload="auto"
+              data-ready={!pending || Boolean(cachedPoster)}
               className={styles.heroMedia}
               aria-label={`${title}, video ${active + 1}`}
+              onLoadStart={() => setVideoBuffering(false)}
               onLoadedMetadata={(event) => markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight)}
-              onLoadedData={(event) => markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight)}
-              onCanPlay={(event) => markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight)}
+              onLoadedData={(event) => {
+                setVideoBuffering(false);
+                markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight);
+              }}
+              onCanPlay={(event) => {
+                setVideoBuffering(false);
+                markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight);
+              }}
+              onWaiting={() => setVideoBuffering(true)}
               onPlay={(event) => markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight)}
-              onPlaying={(event) => markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight)}
-              onError={() => markFailed(selected.url)}
+              onPlaying={(event) => {
+                setVideoBuffering(false);
+                markLoaded(selected.url, event.currentTarget.videoWidth, event.currentTarget.videoHeight);
+              }}
+              onPause={() => setVideoBuffering(false)}
+              onError={() => {
+                setVideoBuffering(false);
+                markFailed(selected.url);
+              }}
             />
             <button
               ref={expandButtonRef}
@@ -206,6 +229,7 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
                 const video = inlineVideoRef.current;
                 lightboxStartTimeRef.current = video && Number.isFinite(video.currentTime) ? video.currentTime : 0;
                 video?.pause();
+                setLightboxBuffering(true);
                 setExpanded(true);
               }}
               aria-label={`Expand video ${active + 1} of ${media.length} to full screen: ${title}`}
@@ -283,21 +307,32 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
                 <span>This media couldn’t be loaded.</span>
               </div>
             ) : selected.type === "video" ? (
-              <video
-                ref={lightboxVideoRef}
-                key={selected.url}
-                crossOrigin="anonymous"
-                src={selected.url}
-                poster={cachedPoster}
-                controls
-                controlsList="nofullscreen"
-                playsInline
-                autoPlay
-                preload="auto"
-                className={styles.lightboxMedia}
-                aria-label={`${title}, video ${active + 1}`}
-                onError={() => markFailed(selected.url)}
-              />
+              <>
+                {lightboxBuffering ? <div className={styles.lightboxShimmer} aria-hidden="true" /> : null}
+                <video
+                  ref={lightboxVideoRef}
+                  key={selected.url}
+                  crossOrigin="anonymous"
+                  src={selected.url}
+                  poster={cachedPoster}
+                  controls
+                  controlsList="nofullscreen"
+                  playsInline
+                  autoPlay
+                  preload="auto"
+                  className={styles.lightboxMedia}
+                  aria-label={`${title}, video ${active + 1}`}
+                  onLoadedData={() => setLightboxBuffering(false)}
+                  onCanPlay={() => setLightboxBuffering(false)}
+                  onPlaying={() => setLightboxBuffering(false)}
+                  onWaiting={() => setLightboxBuffering(true)}
+                  onPause={() => setLightboxBuffering(false)}
+                  onError={() => {
+                    setLightboxBuffering(false);
+                    markFailed(selected.url);
+                  }}
+                />
+              </>
             ) : (
               <img
                 key={selected.url}

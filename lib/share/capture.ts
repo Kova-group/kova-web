@@ -357,7 +357,15 @@ export async function captureListingCard(post: ResolvedPostShare): Promise<Captu
   ctx.restore();
   ctx.textBaseline = "top";
 
-  const headingWidth = contentWidth - poweredTotalWidth - 28;
+  const headerFees = isProperty
+    ? post.fees.filter((fee) => fee.label === "Agent fee" || fee.label === "Inspection fee")
+    : [];
+  const remainingFees = isProperty
+    ? post.fees.filter((fee) => fee.label !== "Agent fee" && fee.label !== "Inspection fee")
+    : post.fees;
+
+  const rightColWidth = headerFees.length > 0 ? Math.max(poweredTotalWidth, 310) : poweredTotalWidth;
+  const headingWidth = contentWidth - rightColWidth - 28;
 
   // Title / Property Type.
   const headingText = isProperty ? (post.category || post.title) : post.title;
@@ -376,6 +384,51 @@ export async function captureListingCard(post: ResolvedPostShare): Promise<Captu
     ctx.fillStyle = forest;
     ctx.font = font(800, 42);
     cursor = write(ctx, post.price, x, cursor + 4, headingWidth, 50, 2) + 16;
+  }
+
+  // Well-designed Agent Fee & Inspection Fee card on the right beside title & price.
+  if (headerFees.length > 0) {
+    const feeBoxX = x + contentWidth - rightColWidth;
+    const feeBoxY = headerTop + 56;
+    const rowHeight = 40;
+    const boxPadY = 12;
+    const feeBoxHeight = boxPadY * 2 + headerFees.length * rowHeight;
+
+    ctx.save();
+    rounded(ctx, feeBoxX, feeBoxY, rightColWidth, feeBoxHeight, 16);
+    ctx.fillStyle = "#f7f8f9";
+    ctx.fill();
+    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = "rgba(26, 26, 46, 0.09)";
+    ctx.stroke();
+
+    headerFees.forEach((fee, index) => {
+      const rowY = feeBoxY + boxPadY + index * rowHeight;
+      if (index > 0) {
+        ctx.strokeStyle = "rgba(26, 26, 46, 0.07)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(feeBoxX + 16, rowY);
+        ctx.lineTo(feeBoxX + rightColWidth - 16, rowY);
+        ctx.stroke();
+      }
+      ctx.textBaseline = "middle";
+      const midY = rowY + rowHeight / 2;
+      ctx.font = font(600, 15);
+      ctx.fillStyle = muted;
+      ctx.textAlign = "left";
+      ctx.fillText(fee.label, feeBoxX + 16, midY);
+
+      ctx.font = font(800, 18);
+      ctx.fillStyle = ink;
+      ctx.textAlign = "right";
+      ctx.fillText(fee.value, feeBoxX + rightColWidth - 16, midY);
+    });
+    ctx.restore();
+    ctx.textBaseline = "top";
+    ctx.textAlign = "left";
+
+    cursor = Math.max(cursor, feeBoxY + feeBoxHeight + 18);
   }
 
   // Location & listing type / condition.
@@ -406,11 +459,11 @@ export async function captureListingCard(post: ResolvedPostShare): Promise<Captu
     cursor = write(ctx, post.description, x, cursor, contentWidth, 36, 4);
   }
 
-  // Fees grid (properties).
-  if (post.fees.length > 0) {
+  // Remaining fees grid (e.g. Caution fee).
+  if (remainingFees.length > 0) {
     cursor += 28;
-    const width = (contentWidth - (post.fees.length - 1) * 12) / post.fees.length;
-    post.fees.forEach((fee, index) => {
+    const width = (contentWidth - (remainingFees.length - 1) * 12) / remainingFees.length;
+    remainingFees.forEach((fee, index) => {
       const left = x + index * (width + 12);
       rounded(ctx, left, cursor, width, 88, 14);
       ctx.fillStyle = "#f4f5f7";

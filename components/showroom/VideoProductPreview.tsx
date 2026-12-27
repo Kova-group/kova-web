@@ -30,6 +30,7 @@ export function VideoProductPreview({ videoUrl, posterUrl = null, alt }: Preview
   const [thumb, setThumb] = useState<ThumbnailState>({ status: "idle" });
   const [isActive, setIsActive] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
   const [fallbackVideoReady, setFallbackVideoReady] = useState(false);
 
@@ -91,6 +92,7 @@ export function VideoProductPreview({ videoUrl, posterUrl = null, alt }: Preview
       setIsActive(active);
       if (!active) {
         setIsPlaying(false);
+        setIsBuffering(false);
         const video = videoRef.current;
         if (video && !video.paused) {
           video.pause();
@@ -137,10 +139,15 @@ export function VideoProductPreview({ videoUrl, posterUrl = null, alt }: Preview
   // Keep src stable across active/inactive transitions to avoid re-fetching the media stream.
   const videoSrc = showCorsNativeVideo ? `${videoUrl}#t=0.1` : videoUrl;
 
+  const showVideoBuffering = !showShimmer && !videoFailed && isActive && (!isPlaying || isBuffering);
+
   return (
-    <div ref={containerRef} className={styles.videoPreview} aria-busy={Boolean(showShimmer)}>
+    <div ref={containerRef} className={styles.videoPreview} aria-busy={Boolean(showShimmer || showVideoBuffering)}>
       {showShimmer ? (
         <span className={`${styles.imageShimmer} ${styles.skeleton}`} aria-hidden="true" />
+      ) : null}
+      {showVideoBuffering ? (
+        <span className={styles.videoBufferingOverlay} aria-hidden="true" />
       ) : null}
 
       {activeImageSrc ? (
@@ -177,11 +184,21 @@ export function VideoProductPreview({ videoUrl, posterUrl = null, alt }: Preview
           data-playing={isPlaying || (showCorsNativeVideo && fallbackVideoReady)}
           className={`${styles.videoPreviewMedia} ${styles.videoLayer}`}
           onLoadedData={() => {
+            setIsBuffering(false);
             if (showCorsNativeVideo) setFallbackVideoReady(true);
           }}
-          onPlaying={() => setIsPlaying(true)}
-          onPause={() => setIsPlaying(false)}
+          onCanPlay={() => setIsBuffering(false)}
+          onWaiting={() => setIsBuffering(true)}
+          onPlaying={() => {
+            setIsBuffering(false);
+            setIsPlaying(true);
+          }}
+          onPause={() => {
+            setIsBuffering(false);
+            setIsPlaying(false);
+          }}
           onError={() => {
+            setIsBuffering(false);
             setIsPlaying(false);
             setVideoFailed(true);
           }}

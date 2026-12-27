@@ -5,6 +5,7 @@ import { site } from "@/lib/site";
 import type { ShareAccountRole } from "@/lib/share/messages";
 import { Icon } from "./Icons";
 import { ProfileLinkContextMenu } from "./ProfileLinkContextMenu";
+import { ProfileScrollTop } from "./ProfileScrollTop";
 import styles from "./Showroom.module.css";
 
 export function ShowroomShell({ children, backHref, backLabel = "Back to showroom", name, pendingBack = false, backIconOnly = false, searchPage = false, profilePage = false, profileAccountRole, profileUrl, headerContent }: {
@@ -46,7 +47,12 @@ export function ShowroomShell({ children, backHref, backLabel = "Back to showroo
         <span>{name || "Kova showroom"}</span>
         <Link href={site.url} className={styles.powered}>Powered by <img src="/brand/kova-logo-main.svg" alt="Kova" width="55" height="13" /></Link>
       </footer>
-      {profilePage ? <ProfileLinkContextMenu accountRole={profileAccountRole} profileUrl={profileUrl} /> : null}
+      {profilePage ? (
+        <>
+          <ProfileScrollTop />
+          <ProfileLinkContextMenu accountRole={profileAccountRole} profileUrl={profileUrl} />
+        </>
+      ) : null}
     </div>
   );
 }
