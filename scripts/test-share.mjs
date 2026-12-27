@@ -112,6 +112,38 @@ const publicListing = {
     quantity: 2,
   },
 };
+const propertyFeeDetails = {
+  kind: "PROPERTY",
+  name: "Apartment",
+  rent: 20000000,
+  duration: "yearly",
+  type: "RENT",
+  amenities: [],
+  agentFee: 1000000,
+  agentFeeBreakdown: {
+    subtotalKobo: 1000000,
+    platformFeeKobo: 49000,
+    totalPayableKobo: 1049000,
+    ratePercent: 4.9,
+    currency: "NGN",
+  },
+  inspectionFee: 250000,
+  inspectionFeeBreakdown: {
+    subtotalKobo: 250000,
+    platformFeeKobo: 12250,
+    totalPayableKobo: 262250,
+    ratePercent: 4.9,
+    currency: "NGN",
+  },
+  cautionFee: 300000,
+};
+const publicPropertyListing = {
+  ...publicListing,
+  slug: "apartment-deal",
+  type: "PROPERTY",
+  title: "Apartment",
+  details: propertyFeeDetails,
+};
 const mediaHead = () => new Response(null, { status: 200, headers: { "Content-Type": "image/jpeg" } });
 
 test("showroom queries clamp invalid pages and bound searches", () => {
@@ -604,6 +636,59 @@ test("legacy post detail exposes fee breakdown without double-counting the platf
   assert.equal(result.priceBreakdown.feeRatePercent, 5);
   assert.equal(result.priceBreakdown.hasFee, true);
   assert.equal(result.price.includes("₦11,000"), false);
+});
+
+test("legacy property details show fee-inclusive agent and inspection totals", async () => {
+  const { data } = loadShareModules(async () => json({
+    ...product,
+    type: "PROPERTY",
+    merchantId,
+    details: propertyFeeDetails,
+  }));
+  const result = await data.resolveShare("property", postId);
+  assert.equal(result.status, "ok");
+  assert.equal(result.price, "₦200,000 per year");
+  assert.equal(result.fees.find((fee) => fee.label === "Agent fee").value, "₦10,490");
+  assert.equal(result.fees.find((fee) => fee.label === "Inspection fee").value, "₦2,622.50");
+  assert.equal(result.fees.find((fee) => fee.label === "Caution fee").value, "₦3,000");
+  assert.equal(result.fees.some((fee) => fee.label.includes("commission")), false);
+});
+
+test("storefront property details show fee-inclusive amounts from public fee breakdowns", async () => {
+  const { data } = loadShareModules(async (url, options = {}) => {
+    if (options.method === "HEAD") return mediaHead();
+    if (String(url).endsWith("/public/storefronts/freddie_shop/listings/apartment-deal")) {
+      return json({ listing: publicPropertyListing, merchant: storefront });
+    }
+    throw new Error(`Unexpected request: ${String(url)}`);
+  });
+  const result = await data.getStorefrontListing("freddie_shop", "apartment-deal", "property");
+  assert.equal(result.status, "ok");
+  assert.equal(result.post.fees.find((fee) => fee.label === "Agent fee").value, "₦10,490");
+  assert.equal(result.post.fees.find((fee) => fee.label === "Inspection fee").value, "₦2,622.50");
+  assert.equal(result.post.fees.find((fee) => fee.label === "Caution fee").value, "₦3,000");
+});
+
+test("legacy property fees fall back when fee breakdowns are missing or inconsistent", async () => {
+  for (const details of [
+    { ...propertyFeeDetails, agentFeeBreakdown: undefined, inspectionFeeBreakdown: undefined },
+    {
+      ...propertyFeeDetails,
+      agentFeeBreakdown: { ...propertyFeeDetails.agentFeeBreakdown, subtotalKobo: 1 },
+      inspectionFeeBreakdown: { ...propertyFeeDetails.inspectionFeeBreakdown, currency: "USD" },
+    },
+  ]) {
+    const { data } = loadShareModules(async () => json({
+      ...product,
+      type: "PROPERTY",
+      merchantId,
+      details,
+    }));
+    const result = await data.resolveShare("property", postId);
+    assert.equal(result.status, "ok");
+    assert.equal(result.fees.find((fee) => fee.label === "Agent fee").value, "₦10,000");
+    assert.equal(result.fees.find((fee) => fee.label === "Inspection fee").value, "₦2,500");
+  }
 });
 
 test("video-only details keep real fees, duration and media without invented OG imagery", async () => {

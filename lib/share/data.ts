@@ -191,8 +191,10 @@ type ParsedListing = {
   listingType: string | null;
   amenities: string[];
   agentFee: number | null;
+  agentFeeDisplayKobo: number | null;
   cautionFee: number | null;
   inspectionFee: number | null;
+  inspectionFeeDisplayKobo: number | null;
   rentForTwo: number | null;
   merchantId: string | null;
 };
@@ -594,6 +596,44 @@ function productPricing(details: Record<string, unknown>): {
   };
 }
 
+/**
+ * The API returns optional fee breakdowns for agent and inspection fees.
+ * Display the backend total only when the breakdown is complete, safe, and
+ * tied to the raw fee in this payload. Older or malformed responses retain
+ * their original fee rather than inventing a commission amount.
+ */
+function feeBreakdownTotalKobo(
+  rawBreakdown: unknown,
+  subtotalKobo: number | null,
+): number | null {
+  const breakdown = record(rawBreakdown);
+  if (!breakdown || subtotalKobo === null || !Number.isSafeInteger(subtotalKobo)) {
+    return null;
+  }
+
+  const subtotal = numberValue(breakdown.subtotalKobo);
+  const platformFee = numberValue(breakdown.platformFeeKobo);
+  const total = numberValue(breakdown.totalPayableKobo);
+  if (
+    breakdown.currency !== "NGN" ||
+    subtotal === null ||
+    platformFee === null ||
+    total === null ||
+    !Number.isSafeInteger(subtotal) ||
+    !Number.isSafeInteger(platformFee) ||
+    !Number.isSafeInteger(total) ||
+    subtotal < 0 ||
+    platformFee < 0 ||
+    total < 0 ||
+    subtotal !== subtotalKobo ||
+    subtotal + platformFee !== total
+  ) {
+    return null;
+  }
+
+  return total;
+}
+
 function parsePost(data: Record<string, unknown> | null): ParsedListing | null {
   if (!data) return null;
 
@@ -612,6 +652,8 @@ function parsePost(data: Record<string, unknown> | null): ParsedListing | null {
   const pricing = rawType === "PRODUCT"
     ? productPricing(details)
     : { priceKobo: numberValue(details.rent), priceBreakdown: null };
+  const agentFee = numberValue(details.agentFee);
+  const inspectionFee = numberValue(details.inspectionFee);
 
   return {
     id,
@@ -629,9 +671,17 @@ function parsePost(data: Record<string, unknown> | null): ParsedListing | null {
     duration: oneLine(details.duration, 40),
     listingType: oneLine(details.type, 40),
     amenities: stringList(details.amenities),
-    agentFee: numberValue(details.agentFee),
+    agentFee,
+    agentFeeDisplayKobo: feeBreakdownTotalKobo(
+      details.agentFeeBreakdown,
+      agentFee,
+    ),
     cautionFee: numberValue(details.cautionFee),
-    inspectionFee: numberValue(details.inspectionFee),
+    inspectionFee,
+    inspectionFeeDisplayKobo: feeBreakdownTotalKobo(
+      details.inspectionFeeBreakdown,
+      inspectionFee,
+    ),
     merchantId:
       typeof data.merchantId === "string" && isSafeShareId(data.merchantId)
         ? data.merchantId
@@ -662,6 +712,8 @@ function parsePublicListing(data: Record<string, unknown> | null): ParsedListing
   const pricing = rawType === "PRODUCT"
     ? productPricing(details)
     : { priceKobo: numberValue(details.rent), priceBreakdown: null };
+  const agentFee = numberValue(details.agentFee);
+  const inspectionFee = numberValue(details.inspectionFee);
 
   return {
     id,
@@ -679,9 +731,17 @@ function parsePublicListing(data: Record<string, unknown> | null): ParsedListing
     duration: oneLine(details.duration, 40),
     listingType: oneLine(details.type, 40),
     amenities: stringList(details.amenities),
-    agentFee: numberValue(details.agentFee),
+    agentFee,
+    agentFeeDisplayKobo: feeBreakdownTotalKobo(
+      details.agentFeeBreakdown,
+      agentFee,
+    ),
     cautionFee: numberValue(details.cautionFee),
-    inspectionFee: numberValue(details.inspectionFee),
+    inspectionFee,
+    inspectionFeeDisplayKobo: feeBreakdownTotalKobo(
+      details.inspectionFeeBreakdown,
+      inspectionFee,
+    ),
     merchantId: null,
     rentForTwo: numberValue(details.rentForTwo),
   };
@@ -705,13 +765,16 @@ function postFacts(post: ParsedListing): ShareFact[] {
     push("Amenities", post.amenities.slice(0, 6).join(", "));
   }
   if (post.agentFee !== null) {
-    push("Agent fee", formatKobo(post.agentFee));
+    push("Agent fee", formatKobo(post.agentFeeDisplayKobo ?? post.agentFee));
   }
   if (post.cautionFee !== null) {
     push("Caution fee", formatKobo(post.cautionFee));
   }
   if (post.inspectionFee !== null) {
-    push("Inspection fee", formatKobo(post.inspectionFee));
+    push(
+      "Inspection fee",
+      formatKobo(post.inspectionFeeDisplayKobo ?? post.inspectionFee),
+    );
   }
 
   return facts;
