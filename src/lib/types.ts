@@ -45,13 +45,17 @@ export interface Product {
   name: string;
   description: string;
   price: number;
+  /** Buyer-facing listing price in backend kobo, when sourced from public DTOs. */
+  priceKobo?: number;
   pricePeriod?: string;
   deliveryFee: number;
   waybillLabel?: string;
   inspectionLabel?: string;
   inspectionFee?: number;
+  inspectionFeeDisplayKobo?: number;
   cautionFee?: number;
   agentFee?: number;
+  agentFeeDisplayKobo?: number;
   amenities?: string[];
   options?: string[];
   condition: "New" | "Fairly Used" | "Like New" | "Used - Good" | "Refurbished";

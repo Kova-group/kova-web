@@ -26,7 +26,7 @@ const bag = {
   media: ["https://placehold.co/800x600/248740/ffffff/png?text=Bag"],
   category: "Fashion",
   location: "Sabo, Auchi",
-  details: { kind: "PRODUCT", name: "Handmade Leather Bag", price: 45000, condition: "NEW", quantity: 3 },
+  details: { kind: "PRODUCT", name: "Handmade Leather Bag", price: 30000000, platformFee: 900000, displayPrice: 30900000, platformFeeRatePercent: 3, condition: "NEW", quantity: 3 },
   createdAt: "2026-12-01T00:00:00.000Z",
 };
 
@@ -43,14 +43,28 @@ const flat = {
   details: {
     kind: "PROPERTY",
     name: "Sunny 2 Bedroom Flat",
-    rent: 120000,
+    rent: 12000000,
     rentForTwo: null,
     duration: "per year",
     amenities: ["Running water", "24/7 Security"],
     type: "RENT",
-    agentFee: 17000,
-    inspectionFee: 5000,
-    cautionFee: null,
+    agentFee: 1000000,
+    agentFeeBreakdown: {
+      subtotalKobo: 1000000,
+      platformFeeKobo: 49000,
+      totalPayableKobo: 1049000,
+      ratePercent: 4.9,
+      currency: "NGN",
+    },
+    inspectionFee: 250000,
+    inspectionFeeBreakdown: {
+      subtotalKobo: 250000,
+      platformFeeKobo: 12250,
+      totalPayableKobo: 262250,
+      ratePercent: 4.9,
+      currency: "NGN",
+    },
+    cautionFee: 0,
   },
   createdAt: "2026-12-02T00:00:00.000Z",
 };

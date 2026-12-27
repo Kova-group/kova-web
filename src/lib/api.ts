@@ -13,6 +13,14 @@ export interface PublicMerchantDTO {
   listingsCount: number;
 }
 
+export interface PublicFeeBreakdownDTO {
+  subtotalKobo: number;
+  platformFeeKobo: number;
+  totalPayableKobo: number;
+  ratePercent: number;
+  currency: "NGN";
+}
+
 export type ListingDetailsDTO =
   | { kind: "PRODUCT"; name: string; price: number; platformFee?: number; displayPrice?: number; platformFeeRatePercent?: number; condition: string; quantity: number | null }
   | {
@@ -24,7 +32,9 @@ export type ListingDetailsDTO =
       amenities: string[];
       type: string;
       agentFee: number;
+      agentFeeBreakdown?: PublicFeeBreakdownDTO;
       inspectionFee: number;
+      inspectionFeeBreakdown?: PublicFeeBreakdownDTO;
       cautionFee: number | null;
     };
 

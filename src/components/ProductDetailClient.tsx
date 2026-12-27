@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type { Vendor, Product, VendorRating } from "@/lib/types";
 import {
+  formatKoboAsNaira,
   formatNaira,
   formatBusinessName,
   formatListingTitle,
@@ -184,7 +185,9 @@ export function ProductDetailClient({
 
               <div className="ref-detail-price">
                 <span>
-                  {formatNaira(product.price)}
+                  {product.priceKobo !== undefined
+                    ? formatKoboAsNaira(product.priceKobo)
+                    : formatNaira(product.price)}
                   {product.pricePeriod ? (
                     <span className="ref-detail-price__period">
                       {" "}
@@ -221,11 +224,9 @@ export function ProductDetailClient({
                   <div className="kova-info-tile">
                     <div className="ref-fee-label">Inspection</div>
                     <div className="ref-fee-val">
-                      {formatNaira(
-                        product.inspectionFee && product.inspectionFee > 0
-                          ? product.inspectionFee
-                          : 10000
-                      )}
+                      {product.inspectionFeeDisplayKobo !== undefined
+                        ? formatKoboAsNaira(product.inspectionFeeDisplayKobo)
+                        : formatNaira(product.inspectionFee ?? 0)}
                     </div>
                   </div>
                   <div className="kova-info-tile">
@@ -237,7 +238,9 @@ export function ProductDetailClient({
                   <div className="kova-info-tile">
                     <div className="ref-fee-label">Agent fee</div>
                     <div className="ref-fee-val">
-                      {formatNaira(product.agentFee ?? 17000)}
+                      {product.agentFeeDisplayKobo !== undefined
+                        ? formatKoboAsNaira(product.agentFeeDisplayKobo)
+                        : formatNaira(product.agentFee ?? 0)}
                     </div>
                   </div>
                 </div>

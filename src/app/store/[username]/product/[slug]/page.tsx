@@ -4,7 +4,11 @@ import { headers } from "next/headers";
 import { notFound, permanentRedirect } from "next/navigation";
 import { fetchListing, productCanonicalUrl } from "@/lib/api";
 import { toProduct, toVendor } from "@/lib/adapters";
-import { formatNaira, formatListingTitle } from "@/lib/format";
+import {
+  formatKoboAsNaira,
+  formatNaira,
+  formatListingTitle,
+} from "@/lib/format";
 import { ProductDetailClient } from "@/components/ProductDetailClient";
 import { ProductDetailShimmerSkeleton } from "@/components/ShimmerSkeletons";
 
@@ -24,7 +28,10 @@ export async function generateMetadata({
   const canonicalSlug = listing.slug || listing.id;
   const product = toProduct(listing, merchant.id);
   const displayTitle = formatListingTitle(product);
-  const title = `${displayTitle} · ${formatNaira(product.price)} · @${merchant.username}`;
+  const displayPrice = product.priceKobo !== undefined
+    ? formatKoboAsNaira(product.priceKobo)
+    : formatNaira(product.price);
+  const title = `${displayTitle} · ${displayPrice} · @${merchant.username}`;
   const description = `${(listing.description ?? listing.title).slice(0, 160)} Sold by @${merchant.username} on Kova.`;
   const image = listing.thumbnail || listing.media[0] || null;
   return {

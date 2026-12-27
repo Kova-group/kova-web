@@ -1,5 +1,9 @@
 import type { Product, Vendor } from "./types";
-import type { PublicListingDTO, PublicMerchantDTO } from "./api";
+import type {
+  PublicFeeBreakdownDTO,
+  PublicListingDTO,
+  PublicMerchantDTO,
+} from "./api";
 
 /** Maps the backend public DTOs onto the storefront UI types (visual layer only). */
 
@@ -37,23 +41,55 @@ export interface StorefrontProduct extends Product {
   effectiveRemaining: number;
 }
 
+function feeDisplayKobo(
+  amountKobo: number,
+  breakdown: PublicFeeBreakdownDTO | undefined
+): number | undefined {
+  if (!breakdown) return undefined;
+  if (
+    breakdown.currency !== "NGN" ||
+    breakdown.subtotalKobo !== amountKobo ||
+    !Number.isSafeInteger(breakdown.platformFeeKobo) ||
+    breakdown.platformFeeKobo < 0 ||
+    !Number.isSafeInteger(breakdown.totalPayableKobo) ||
+    breakdown.totalPayableKobo !==
+      breakdown.subtotalKobo + breakdown.platformFeeKobo
+  ) {
+    return undefined;
+  }
+  return breakdown.totalPayableKobo;
+}
+
 export function toProduct(listing: PublicListingDTO, merchantId: string): StorefrontProduct {
   const details = listing.details;
   const videoUrl = listing.media.find((m) => /\.(mp4|webm|mov)(\?|$)/i.test(m));
   const isProperty = details.kind === "PROPERTY";
   const quantity = isProperty ? 1 : (details.quantity ?? 0);
+  const priceKobo = isProperty
+    ? details.rent
+    : (details.displayPrice ?? details.price);
   return {
     id: listing.id,
     slug: listing.slug ?? undefined,
     vendorId: merchantId,
     name: listing.title,
     description: listing.description ?? "",
-    price: isProperty ? details.rent : (details.displayPrice ?? details.price),
+    price: priceKobo / 100,
+    priceKobo,
     pricePeriod: isProperty ? (details.duration ?? undefined) : undefined,
     deliveryFee: 0,
-    inspectionFee: isProperty ? details.inspectionFee : undefined,
-    cautionFee: isProperty && details.cautionFee !== null ? details.cautionFee : undefined,
-    agentFee: isProperty ? details.agentFee : undefined,
+    inspectionFee: isProperty ? details.inspectionFee / 100 : undefined,
+    inspectionFeeDisplayKobo: isProperty
+      ? feeDisplayKobo(details.inspectionFee, details.inspectionFeeBreakdown)
+      : undefined,
+    cautionFee:
+      isProperty && details.cautionFee !== null
+        ? details.cautionFee / 100
+        : undefined,
+    agentFee: isProperty ? details.agentFee / 100 : undefined,
+    agentFeeDisplayKobo: isProperty
+      ? feeDisplayKobo(details.agentFee, details.agentFeeBreakdown)
+      : undefined,
     amenities: isProperty ? details.amenities : undefined,
     listingType: isProperty ? (details.type.toLowerCase() === "sale" ? "sale" : "rent") : undefined,
     condition: isProperty || details.condition === "NEW" ? "New" : "Fairly Used",

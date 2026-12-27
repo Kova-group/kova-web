@@ -10,7 +10,21 @@ export function formatBusinessName(name: string | null | undefined): string {
 }
 
 export function formatNaira(amount: number): string {
-  return `₦${Math.round(amount).toLocaleString("en-NG")}`;
+  if (!Number.isFinite(amount)) return "₦0";
+  const amountKobo = Math.round(Math.abs(amount) * 100);
+  const naira = Math.floor(amountKobo / 100);
+  const kobo = amountKobo % 100;
+  const sign = amount < 0 ? "-" : "";
+  const whole = naira.toLocaleString("en-NG");
+  return `₦${sign}${whole}${kobo === 0 ? "" : `.${String(kobo).padStart(2, "0")}`}`;
+}
+
+/** Format a backend kobo amount as Naira without losing fractional naira. */
+export function formatKoboAsNaira(amountKobo: number): string {
+  if (!Number.isSafeInteger(amountKobo) || amountKobo < 0) return "₦0";
+  const naira = Math.floor(amountKobo / 100).toLocaleString("en-NG");
+  const kobo = amountKobo % 100;
+  return `₦${naira}${kobo === 0 ? "" : `.${String(kobo).padStart(2, "0")}`}`;
 }
 
 export function calculateCommission(subtotal: number): {

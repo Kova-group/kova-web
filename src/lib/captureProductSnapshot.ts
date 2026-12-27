@@ -1,5 +1,10 @@
 import type { Product, Vendor } from "./types";
-import { formatBusinessName, formatListingTitle, formatNaira } from "./format";
+import {
+  formatBusinessName,
+  formatKoboAsNaira,
+  formatListingTitle,
+  formatNaira,
+} from "./format";
 
 export const WHATSAPP_SHARE_MESSAGE = "I'm interested in this.";
 
@@ -118,7 +123,9 @@ export async function captureProductSnapshot(params: {
   const { product, vendor, productUrl } = params;
   const displayTitle = formatListingTitle(product);
   const vendorHandle = formatBusinessName(vendor.fullName);
-  const priceText = `${formatNaira(product.price)}${
+  const priceText = `${product.priceKobo !== undefined
+    ? formatKoboAsNaira(product.priceKobo)
+    : formatNaira(product.price)}${
     product.pricePeriod
       ? ` / ${product.pricePeriod.replace(/^Per\s+/i, "")}`
       : ""
@@ -215,9 +222,11 @@ export async function captureProductSnapshot(params: {
   ctx.fillStyle = "#4b5563";
   ctx.font = '600 20px "Nunito Sans", system-ui, -apple-system, sans-serif';
   const metaLine = isProperty
-    ? `${product.location}  ·  Inspection: ${formatNaira(
-        product.inspectionFee || 10000
-      )}  ·  Agent: ${formatNaira(product.agentFee || 17000)}`
+    ? `${product.location}  ·  Inspection: ${product.inspectionFeeDisplayKobo !== undefined
+        ? formatKoboAsNaira(product.inspectionFeeDisplayKobo)
+        : formatNaira(product.inspectionFee ?? 0)}  ·  Agent: ${product.agentFeeDisplayKobo !== undefined
+        ? formatKoboAsNaira(product.agentFeeDisplayKobo)
+        : formatNaira(product.agentFee ?? 0)}`
     : `${product.location}  ·  Condition: ${product.condition}`;
   cursorY = drawWrappedText(ctx, metaLine, 68, cursorY, imgW, 28, 2);
   cursorY += 12;

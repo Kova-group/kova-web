@@ -5,6 +5,7 @@ import { MapPin, MessageCircle, X } from "lucide-react";
 import type { Product, Vendor } from "@/lib/types";
 import {
   formatBusinessName,
+  formatKoboAsNaira,
   formatListingTitle,
   formatNaira,
 } from "@/lib/format";
@@ -104,7 +105,9 @@ export function CaptureFeedback({ capture, onDismiss }: CaptureFeedbackProps) {
             <h3 className="kova-captured-card__title">{displayTitle}</h3>
 
             <div className="kova-captured-card__price">
-              {formatNaira(product.price)}
+              {product.priceKobo !== undefined
+                ? formatKoboAsNaira(product.priceKobo)
+                : formatNaira(product.price)}
               {product.pricePeriod ? (
                 <span className="ref-detail-price__period">
                   {" "}
@@ -125,11 +128,9 @@ export function CaptureFeedback({ capture, onDismiss }: CaptureFeedbackProps) {
                 <div className="kova-info-tile">
                   <div className="ref-fee-label">Inspection</div>
                   <div className="ref-fee-val">
-                    {formatNaira(
-                      product.inspectionFee && product.inspectionFee > 0
-                        ? product.inspectionFee
-                        : 10000
-                    )}
+                    {product.inspectionFeeDisplayKobo !== undefined
+                      ? formatKoboAsNaira(product.inspectionFeeDisplayKobo)
+                      : formatNaira(product.inspectionFee ?? 0)}
                   </div>
                 </div>
                 <div className="kova-info-tile">
@@ -141,7 +142,9 @@ export function CaptureFeedback({ capture, onDismiss }: CaptureFeedbackProps) {
                 <div className="kova-info-tile">
                   <div className="ref-fee-label">Agent fee</div>
                   <div className="ref-fee-val">
-                    {formatNaira(product.agentFee ?? 17000)}
+                    {product.agentFeeDisplayKobo !== undefined
+                      ? formatKoboAsNaira(product.agentFeeDisplayKobo)
+                      : formatNaira(product.agentFee ?? 0)}
                   </div>
                 </div>
               </div>
