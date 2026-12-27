@@ -652,6 +652,7 @@ test("legacy property details show fee-inclusive agent and inspection totals", a
   assert.equal(result.fees.find((fee) => fee.label === "Inspection fee").value, "₦2,622.50");
   assert.equal(result.fees.find((fee) => fee.label === "Caution fee").value, "₦3,000");
   assert.equal(result.fees.some((fee) => fee.label.includes("commission")), false);
+  assert.equal(result.metaDescription, "Agent Fee: ₦10,490 | Inspection Fee: ₦2,622.50");
 });
 
 test("storefront property details show fee-inclusive amounts from public fee breakdowns", async () => {
@@ -782,7 +783,7 @@ test("merchant share metadata never leaks the registered full name", async () =>
   assert.ok(noUser.metaTitle.includes("Kova Seller"));
 });
 
-test("property share metadata shows property type, agent username, and description without full name", async () => {
+test("property share metadata shows property type, price, and fees without agent name or platform branding", async () => {
   const { data } = loadShareModules(async (url, options = {}) => {
     if (options.method === "HEAD") return mediaHead();
     const raw = String(url);
@@ -791,11 +792,18 @@ test("property share metadata shows property type, agent username, and descripti
         id: postId,
         type: "PROPERTY",
         merchantId,
-        category: "2-bedroom apartment",
+        category: "3-Bedroom Flat",
         location: "Asaba, Delta State",
         description: "Spacious apartment with constant power and clean water.",
         media: [image],
-        details: { name: "Luxury Flat", rent: 150000000, duration: "yearly", type: "RENT" },
+        details: {
+          name: "Luxury Flat",
+          rent: 250000000,
+          duration: "yearly",
+          type: "RENT",
+          agentFee: 25000000,
+          inspectionFee: 500000,
+        },
       });
     }
     return json({
@@ -807,13 +815,17 @@ test("property share metadata shows property type, agent username, and descripti
   });
   const prop = await data.resolveShare("property", postId);
   assert.equal(prop.status, "ok");
-  assert.equal(prop.metaTitle, "2-bedroom apartment · @agent_mike");
-  assert.equal(prop.metaDescription, "Spacious apartment with constant power and clean water.");
-  assert.equal(prop.merchantUsername, "agent_mike");
+  assert.equal(prop.metaTitle, "3-Bedroom Flat for Rent – ₦2,500,000");
+  assert.equal(prop.metaDescription, "Agent Fee: ₦250,000 | Inspection Fee: ₦5,000");
+  assert.equal(prop.image.alt, "3-Bedroom Flat for Rent");
   assert.equal(prop.metaTitle.includes("Michael"), false);
   assert.equal(prop.metaTitle.includes("Okafor"), false);
+  assert.equal(prop.metaTitle.includes("agent_mike"), false);
+  assert.equal(prop.metaTitle.includes("Kova"), false);
   assert.equal(prop.metaDescription.includes("Michael"), false);
   assert.equal(prop.metaDescription.includes("Okafor"), false);
+  assert.equal(prop.metaDescription.includes("agent_mike"), false);
+  assert.equal(prop.metaDescription.includes("Kova"), false);
 });
 
 test("profile promotional share messages match account type", () => {

@@ -56,7 +56,12 @@ export function buildShareMetadata(resolution: ShareResolution): Metadata {
     };
   }
 
-  const title = `${resolution.metaTitle} · Kova`;
+  const isProperty =
+    resolution.entity === "post" && resolution.postType === "PROPERTY";
+  // Property link previews intentionally omit platform branding and agent names.
+  const title = isProperty
+    ? resolution.metaTitle
+    : `${resolution.metaTitle} · Kova`;
   const isMerchant = resolution.entity === "merchant";
   const image = resolution.image
     ? isMerchant
@@ -79,22 +84,22 @@ export function buildShareMetadata(resolution: ShareResolution): Metadata {
 
   return {
     title: { absolute: title },
-    description: resolution.metaDescription,
+    description: resolution.metaDescription || undefined,
     alternates: { canonical: resolution.canonicalUrl },
     robots: { index: false, follow: true },
     openGraph: {
       type: "website",
       locale: "en_NG",
       url: resolution.canonicalUrl,
-      siteName: "Kova",
+      ...(isProperty ? {} : { siteName: "Kova" }),
       title,
-      description: resolution.metaDescription,
+      description: resolution.metaDescription || undefined,
       images: [image],
     },
     twitter: {
       card: "summary_large_image",
       title,
-      description: resolution.metaDescription,
+      description: resolution.metaDescription || undefined,
       images: [image.url],
     },
   };

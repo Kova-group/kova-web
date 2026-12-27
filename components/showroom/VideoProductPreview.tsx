@@ -6,6 +6,7 @@ import { Icon } from "./Icons";
 import styles from "./Showroom.module.css";
 import {
   extractVideoThumbnail,
+  getCachedThumbnail,
   observeNearViewport,
   registerVideoPreview,
 } from "./videoPreviewManager";
@@ -46,11 +47,23 @@ export function VideoProductPreview({ videoUrl, posterUrl = null, alt }: Preview
   );
 
   // Lazy Canvas thumbnail generation when there is no uploaded cover image.
+  // Reuse any cached snapshot from another showroom page immediately.
   useEffect(() => {
     const container = containerRef.current;
     if (!needsExtraction || !container) return;
 
     let cancelled = false;
+    const cached = getCachedThumbnail(videoUrl);
+    if (cached?.status === "ok") {
+      const id = window.requestAnimationFrame(() => {
+        if (!cancelled) setThumb({ status: "ready", src: cached.dataUrl });
+      });
+      return () => {
+        cancelled = true;
+        window.cancelAnimationFrame(id);
+      };
+    }
+
     const stopObserving = observeNearViewport(container, () => {
       if (cancelled) return;
       setThumb({ status: "loading" });

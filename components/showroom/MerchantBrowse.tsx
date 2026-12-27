@@ -14,7 +14,7 @@ import styles from "./Showroom.module.css";
 type BrowseProps = { merchant: ResolvedMerchantShare; query: ShowroomQuery; category?: string | null; basePath?: "/"; username?: string | null };
 
 export function MerchantSearch({ merchant, query, category, basePath, username }: BrowseProps) {
-  const name = merchant.handle || merchant.title;
+  const name = merchant.handle || merchant.eyebrow;
   const backHref = category ? showroomCategoryPath(merchant.kind, merchant.id, category, 1, basePath) : showroomPath(merchant.kind, merchant.id, undefined, basePath);
   const action = showroomSearchPath(merchant.kind, merchant.id, undefined, undefined, basePath);
   return (
@@ -32,7 +32,7 @@ export function MerchantSearch({ merchant, query, category, basePath, username }
 }
 
 export function MerchantCategory({ merchant, query, category, basePath, username }: BrowseProps & { category: string }) {
-  const name = merchant.handle || merchant.title;
+  const name = merchant.handle || merchant.eyebrow;
   const backHref = showroomPath(merchant.kind, merchant.id, undefined, basePath);
   return (
     <ShowroomShell name={name} backHref={backHref} headerContent={

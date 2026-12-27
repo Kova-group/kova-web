@@ -848,19 +848,45 @@ function buildPostShare(
       : null;
 
   const merchantUsername = opts.merchantUsername?.trim() || null;
-  const merchantHandle = merchantUsername ? `@${merchantUsername.replace(/^@+/, "")}` : null;
   const propertyType = post.category || post.name;
-  // STRICT PRIVACY: Properties include property type + agent's @username (never full name).
+  const listingPurpose = listingLabel(post.listingType);
+  const plainPrice = post.priceKobo !== null ? formatKobo(post.priceKobo) : null;
+
+  let propertyHeading = propertyType;
+  if (
+    post.type === "PROPERTY" &&
+    listingPurpose &&
+    !/\bfor\s+(rent|sale)\b/i.test(propertyHeading)
+  ) {
+    const normalizedPurpose = listingPurpose
+      .replace(/^For rent$/i, "for Rent")
+      .replace(/^For sale$/i, "for Sale");
+    propertyHeading = `${propertyHeading} ${normalizedPurpose}`;
+  }
+
+  const propertyFeeParts: string[] = [];
+  if (post.agentFee !== null) {
+    propertyFeeParts.push(`Agent Fee: ${formatKobo(post.agentFeeDisplayKobo ?? post.agentFee)}`);
+  }
+  if (post.inspectionFee !== null) {
+    propertyFeeParts.push(`Inspection Fee: ${formatKobo(post.inspectionFeeDisplayKobo ?? post.inspectionFee)}`);
+  }
+
+  // Property link previews focus strictly on property type, price, and fees:
+  // never include the agent's full name, username, or platform branding.
   const metaTitle =
     post.type === "PROPERTY"
-      ? [propertyType, merchantHandle].filter(Boolean).join(" · ")
+      ? plainPrice
+        ? `${propertyHeading} – ${plainPrice}`
+        : propertyHeading
       : price
         ? `${post.name} · ${price}`
         : post.name;
   const metaDescription =
     post.type === "PROPERTY"
-      ? (oneLine(post.description, 220) ??
-        [propertyType, price, post.location, merchantHandle].filter(Boolean).join(" · ") + ".")
+      ? propertyFeeParts.length > 0
+        ? propertyFeeParts.join(" | ")
+        : (post.location ?? oneLine(post.description, 220) ?? "")
       : metaDescriptionForPost(post, price);
   const facts = postFacts(post);
 
@@ -878,7 +904,7 @@ function buildPostShare(
     image: opts.imageUrl
       ? {
           url: opts.imageUrl,
-          alt: `${post.type === "PROPERTY" ? propertyType : post.name} on Kova`,
+          alt: post.type === "PROPERTY" ? propertyHeading : `${post.name} on Kova`,
           isAvatar: false,
         }
       : null,

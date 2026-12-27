@@ -109,8 +109,6 @@ export async function MerchantListings({ merchant, query, view = "showroom", cat
     }
   }
 
-  const enableVideoPreview = view === "showroom";
-
   return (
     <>
       {query.q ? <div className={styles.searchStatus} role="status"><p>Results for <strong>“{query.q}”</strong>{category ? ` in ${category}` : ""}</p><Link href={showroomSearchPath(merchant.kind, merchant.id, undefined, category, basePath)} prefetch={false}>Clear</Link></div> : null}
@@ -125,14 +123,14 @@ export async function MerchantListings({ merchant, query, view = "showroom", cat
       ) : isSingleCategory ? (
         <div className={styles.listingGrid} aria-label="All products">
           {singleCategoryPosts.map((post) => (
-            <ListingCard key={post.id} post={post} returnPath={returnPath} enableVideoPreview={enableVideoPreview} />
+            <ListingCard key={post.id} post={post} returnPath={returnPath} />
           ))}
         </div>
       ) : (
         <div className={styles.categorySections}>
           {Array.from(groups.entries()).map(([key, group]) => (
             <ListingShelf key={key} title={group.label} href={showroomCategoryPath(merchant.kind, merchant.id, group.label, 1, basePath)}>
-              {group.posts.map((post) => <ListingCard key={post.id} post={post} returnPath={returnPath} enableVideoPreview={enableVideoPreview} />)}
+              {group.posts.map((post) => <ListingCard key={post.id} post={post} returnPath={returnPath} />)}
             </ListingShelf>
           ))}
         </div>
@@ -146,7 +144,7 @@ export async function MerchantListings({ merchant, query, view = "showroom", cat
   );
 }
 
-function ListingCard({ post, returnPath, enableVideoPreview = false }: { post: MerchantPost; returnPath: string; enableVideoPreview?: boolean }) {
+function ListingCard({ post, returnPath }: { post: MerchantPost; returnPath: string }) {
   const kind = post.type === "PROPERTY" ? "property" : "product";
   const href = `${showroomPath(kind, post.id)}?from=${encodeURIComponent(returnPath)}`;
   const image = post.media.find((media) => media.type === "image");
@@ -155,7 +153,7 @@ function ListingCard({ post, returnPath, enableVideoPreview = false }: { post: M
   return (
     <Link href={href} prefetch={false} className={styles.listingCard}>
       <div className={styles.cardMedia}>
-        {enableVideoPreview && video ? (
+        {video ? (
           <VideoProductPreview videoUrl={video.url} posterUrl={image?.url ?? null} alt={post.title} />
         ) : (
           <ListingImage src={image?.url ?? null} alt={post.title} />

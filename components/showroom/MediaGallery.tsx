@@ -6,7 +6,42 @@ import { createPortal } from "react-dom";
 import type { ListingMedia } from "@/lib/share/data";
 import { Icon } from "./Icons";
 import styles from "./Showroom.module.css";
-import { getCachedThumbnail } from "./videoPreviewManager";
+import { extractVideoThumbnail, getCachedThumbnail } from "./videoPreviewManager";
+
+function VideoGalleryThumb({ url }: { url: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const cached = getCachedThumbnail(url);
+    if (cached?.status === "ok") {
+      const id = window.requestAnimationFrame(() => {
+        if (!cancelled) setSrc(cached.dataUrl);
+      });
+      return () => {
+        cancelled = true;
+        window.cancelAnimationFrame(id);
+      };
+    }
+    extractVideoThumbnail(url).then((result) => {
+      if (!cancelled && result.status === "ok") {
+        setSrc(result.dataUrl);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+
+  return (
+    <span className={styles.thumbnailVideo}>
+      {src ? <img src={src} alt="" loading="lazy" /> : null}
+      <span className={styles.thumbnailPlayOverlay} aria-hidden="true">
+        <Icon name="play" width="16" height="16" />
+      </span>
+    </span>
+  );
+}
 
 export function MediaGallery({ media, title }: { media: ListingMedia[]; title: string }) {
   const [active, setActive] = useState(0);
@@ -200,7 +235,7 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
           </div>
           <div className={styles.thumbnails} aria-label="Choose media">
             {media.map((item, index) => <button key={item.url} type="button" onClick={() => setActive(index)} className={`${styles.thumbnail} ${active === index ? styles.thumbnailActive : ""}`} aria-label={`View ${item.type === "video" ? "video" : "photo"} ${index + 1}`} aria-pressed={active === index}>
-              {item.type === "video" ? <Icon name="play" width="21" height="21" /> : failed.includes(item.url) ? <span>{index + 1}</span> : <img src={item.url} alt="" loading="lazy" onError={() => markFailed(item.url)} />}
+              {item.type === "video" ? <VideoGalleryThumb url={item.url} /> : failed.includes(item.url) ? <span>{index + 1}</span> : <img src={item.url} alt="" loading="lazy" onError={() => markFailed(item.url)} />}
             </button>)}
           </div>
         </>
