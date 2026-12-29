@@ -573,65 +573,10 @@ function productPricing(details: Record<string, unknown>): {
   priceBreakdown: PriceBreakdown | null;
 } {
   const itemKobo = numberValue(details.price);
-  const feeKobo = numberValue(details.platformFee);
-  const displayKobo = numberValue(details.displayPrice);
-  const feeRatePercent = numberValue(details.platformFeeRatePercent);
-
-  // Older responses only carried `price`. Treat that as the total and omit
-  // the breakdown instead of inventing a fee.
-  const priceKobo = displayKobo ?? itemKobo;
-  if (displayKobo === null || feeKobo === null || itemKobo === null) {
-    return { priceKobo, priceBreakdown: null };
-  }
-
-  return {
-    priceKobo: displayKobo,
-    priceBreakdown: {
-      itemPrice: formatKobo(itemKobo),
-      platformFee: formatKobo(feeKobo),
-      total: formatKobo(displayKobo),
-      feeRatePercent,
-      hasFee: feeKobo > 0,
-    },
-  };
-}
-
-/**
- * The API returns optional fee breakdowns for agent and inspection fees.
- * Display the backend total only when the breakdown is complete, safe, and
- * tied to the raw fee in this payload. Older or malformed responses retain
- * their original fee rather than inventing a commission amount.
- */
-function feeBreakdownTotalKobo(
-  rawBreakdown: unknown,
-  subtotalKobo: number | null,
-): number | null {
-  const breakdown = record(rawBreakdown);
-  if (!breakdown || subtotalKobo === null || !Number.isSafeInteger(subtotalKobo)) {
-    return null;
-  }
-
-  const subtotal = numberValue(breakdown.subtotalKobo);
-  const platformFee = numberValue(breakdown.platformFeeKobo);
-  const total = numberValue(breakdown.totalPayableKobo);
-  if (
-    breakdown.currency !== "NGN" ||
-    subtotal === null ||
-    platformFee === null ||
-    total === null ||
-    !Number.isSafeInteger(subtotal) ||
-    !Number.isSafeInteger(platformFee) ||
-    !Number.isSafeInteger(total) ||
-    subtotal < 0 ||
-    platformFee < 0 ||
-    total < 0 ||
-    subtotal !== subtotalKobo ||
-    subtotal + platformFee !== total
-  ) {
-    return null;
-  }
-
-  return total;
+  // Commission calculation is disconnected across the storefront web app.
+  // Always use the raw vendor-entered `details.price` and omit `priceBreakdown`.
+  // See `docs/commission-integration-archive.md` for preserved commission fields.
+  return { priceKobo: itemKobo, priceBreakdown: null };
 }
 
 function parsePost(data: Record<string, unknown> | null): ParsedListing | null {
@@ -672,16 +617,10 @@ function parsePost(data: Record<string, unknown> | null): ParsedListing | null {
     listingType: oneLine(details.type, 40),
     amenities: stringList(details.amenities),
     agentFee,
-    agentFeeDisplayKobo: feeBreakdownTotalKobo(
-      details.agentFeeBreakdown,
-      agentFee,
-    ),
+    agentFeeDisplayKobo: null,
     cautionFee: numberValue(details.cautionFee),
     inspectionFee,
-    inspectionFeeDisplayKobo: feeBreakdownTotalKobo(
-      details.inspectionFeeBreakdown,
-      inspectionFee,
-    ),
+    inspectionFeeDisplayKobo: null,
     merchantId:
       typeof data.merchantId === "string" && isSafeShareId(data.merchantId)
         ? data.merchantId
@@ -732,16 +671,10 @@ function parsePublicListing(data: Record<string, unknown> | null): ParsedListing
     listingType: oneLine(details.type, 40),
     amenities: stringList(details.amenities),
     agentFee,
-    agentFeeDisplayKobo: feeBreakdownTotalKobo(
-      details.agentFeeBreakdown,
-      agentFee,
-    ),
+    agentFeeDisplayKobo: null,
     cautionFee: numberValue(details.cautionFee),
     inspectionFee,
-    inspectionFeeDisplayKobo: feeBreakdownTotalKobo(
-      details.inspectionFeeBreakdown,
-      inspectionFee,
-    ),
+    inspectionFeeDisplayKobo: null,
     merchantId: null,
     rentForTwo: numberValue(details.rentForTwo),
   };
@@ -765,38 +698,30 @@ function postFacts(post: ParsedListing): ShareFact[] {
     push("Amenities", post.amenities.slice(0, 6).join(", "));
   }
   if (post.agentFee !== null) {
-    push("Agent fee", formatKobo(post.agentFeeDisplayKobo ?? post.agentFee));
+    push("Agent fee", formatKobo(post.agentFee));
   }
   if (post.cautionFee !== null) {
     push("Caution fee", formatKobo(post.cautionFee));
   }
   if (post.inspectionFee !== null) {
-    push(
-      "Inspection fee",
-      formatKobo(post.inspectionFeeDisplayKobo ?? post.inspectionFee),
-    );
+    push("Inspection fee", formatKobo(post.inspectionFee));
   }
 
   return facts;
 }
 
-function metaDescriptionForPost(
-  post: ParsedListing,
-  price: string | null,
-): string {
-  const actual = oneLine(post.description, 220);
-  if (actual) return actual;
+function metaDescriptionForPost(post: ParsedListing): string {
+  const parts = [
+    post.location,
+    post.category,
+    oneLine(post.description, 160),
+  ].filter((part): part is string => Boolean(part));
 
-  return (
-    [
-      post.name,
-      price,
-      post.category,
-      post.location,
-    ]
-      .filter((part): part is string => Boolean(part))
-      .join(" · ") + "."
-  );
+  if (parts.length > 0) {
+    return parts.join(" · ");
+  }
+
+  return `${post.name} on Kova.`;
 }
 
 function unavailableReason(result: ApiResult): UnavailableShare["reason"] {
@@ -864,30 +789,22 @@ function buildPostShare(
     propertyHeading = `${propertyHeading} ${normalizedPurpose}`;
   }
 
-  const propertyFeeParts: string[] = [];
-  if (post.agentFee !== null) {
-    propertyFeeParts.push(`Agent Fee: ${formatKobo(post.agentFeeDisplayKobo ?? post.agentFee)}`);
-  }
-  if (post.inspectionFee !== null) {
-    propertyFeeParts.push(`Inspection Fee: ${formatKobo(post.inspectionFeeDisplayKobo ?? post.inspectionFee)}`);
-  }
-
-  // Property link previews focus strictly on property type, price, and fees:
-  // never include the agent's full name, username, or platform branding.
+  // Property link previews show property type, actual price, and location;
+  // never include agent fee, inspection fee, commission charges, or agent names.
+  // Product link previews show product name, location, optional category/description,
+  // and Kova branding — never product price.
   const metaTitle =
     post.type === "PROPERTY"
       ? plainPrice
         ? `${propertyHeading} – ${plainPrice}`
         : propertyHeading
-      : price
-        ? `${post.name} · ${price}`
-        : post.name;
+      : post.name;
   const metaDescription =
     post.type === "PROPERTY"
-      ? propertyFeeParts.length > 0
-        ? propertyFeeParts.join(" | ")
-        : (post.location ?? oneLine(post.description, 220) ?? "")
-      : metaDescriptionForPost(post, price);
+      ? [post.location, oneLine(post.description, 180)]
+          .filter((part): part is string => Boolean(part))
+          .join(" · ")
+      : metaDescriptionForPost(post);
   const facts = postFacts(post);
 
   return {

@@ -328,7 +328,7 @@ test("storefront reads map 400/404/500 without retrying", async () => {
   assert.equal((await malformed.data.getStorefront("freddie_shop")).reason, "error");
 });
 
-test("storefront listing resolves slugs to the real UUID with price breakdown", async () => {
+test("storefront listing resolves slugs to the real UUID using raw vendor price", async () => {
   const requests = [];
   const { data } = loadShareModules(async (url, options = {}) => {
     if (options.method === "HEAD") return mediaHead();
@@ -345,13 +345,13 @@ test("storefront listing resolves slugs to the real UUID with price breakdown", 
   assert.equal(result.post.kind, "product");
   assert.equal(result.post.canonicalUrl, `https://www.kovadml.com/share/product/${postId}`);
   assert.equal(result.post.appUrl, `https://www.kovadml.com/share/product/${postId}`);
-  assert.equal(result.post.price, "₦10,500");
-  assert.equal(result.post.priceNgn, "NGN 10,500");
-  assert.equal(result.post.priceBreakdown.itemPrice, "₦10,000");
-  assert.equal(result.post.priceBreakdown.platformFee, "₦500");
-  assert.equal(result.post.priceBreakdown.total, "₦10,500");
-  assert.equal(result.post.priceBreakdown.feeRatePercent, 5);
-  assert.equal(result.post.priceBreakdown.hasFee, true);
+  assert.equal(result.post.price, "₦10,000");
+  assert.equal(result.post.priceNgn, "NGN 10,000");
+  assert.equal(result.post.priceBreakdown, null);
+  assert.equal(result.post.metaTitle, "Phone");
+  assert.equal(result.post.metaTitle.includes("₦"), false);
+  assert.equal(result.post.metaDescription.includes("₦"), false);
+  assert.equal(result.post.metaDescription.includes("Auchi"), true);
   assert.equal(result.post.merchantId, merchantId);
   assert.equal(result.merchant.id, merchantId);
   assert.equal(result.merchant.username, "freddie_shop");
@@ -438,11 +438,11 @@ test("storefront listings feed sends one bounded search request with nullable sl
   assert.match(requests[0], /\/public\/storefronts\/freddie_shop\/listings\?page=2&limit=20&q=Phone$/);
   assert.equal(result.posts[0].id, postId);
   assert.equal(result.posts[0].slug, "phone-deal");
-  assert.equal(result.posts[0].price, "₦10,500");
-  assert.equal(result.posts[0].priceBreakdown.hasFee, true);
+  assert.equal(result.posts[0].price, "₦10,000");
+  assert.equal(result.posts[0].priceBreakdown, null);
   assert.equal(result.posts[1].slug, null);
   assert.equal(result.posts[1].price, "₦20,000");
-  assert.equal(result.posts[1].priceBreakdown.hasFee, false);
+  assert.equal(result.posts[1].priceBreakdown, null);
   assert.equal(result.hasNext, true);
   const invalid = loadShareModules(async () => { throw new Error("Must not fetch"); });
   assert.equal((await invalid.data.getMerchantListings("www")).status, "error");
@@ -616,7 +616,7 @@ test("legacy merchant verification maps any active plan name to isVerified", asy
   }
 });
 
-test("legacy post detail exposes fee breakdown without double-counting the platform fee", async () => {
+test("legacy post detail disconnects platform fee and uses raw vendor price", async () => {
   const { data } = loadShareModules(async (url) => {
     if (String(url).includes("/review")) throw new Error("Unexpected review request");
     return json({
@@ -629,16 +629,14 @@ test("legacy post detail exposes fee breakdown without double-counting the platf
   });
   const result = await data.resolveShare("product", postId);
   assert.equal(result.status, "ok");
-  assert.equal(result.price, "₦10,500");
-  assert.equal(result.priceBreakdown.itemPrice, "₦10,000");
-  assert.equal(result.priceBreakdown.platformFee, "₦500");
-  assert.equal(result.priceBreakdown.total, "₦10,500");
-  assert.equal(result.priceBreakdown.feeRatePercent, 5);
-  assert.equal(result.priceBreakdown.hasFee, true);
-  assert.equal(result.price.includes("₦11,000"), false);
+  assert.equal(result.price, "₦10,000");
+  assert.equal(result.priceBreakdown, null);
+  assert.equal(result.metaTitle, "Phone");
+  assert.equal(result.metaDescription.includes("₦"), false);
+  assert.equal(result.metaDescription.includes("Auchi"), true);
 });
 
-test("legacy property details show fee-inclusive agent and inspection totals", async () => {
+test("legacy property details show raw agent and inspection fees and omit fees from share metadata", async () => {
   const { data } = loadShareModules(async () => json({
     ...product,
     type: "PROPERTY",
@@ -648,14 +646,17 @@ test("legacy property details show fee-inclusive agent and inspection totals", a
   const result = await data.resolveShare("property", postId);
   assert.equal(result.status, "ok");
   assert.equal(result.price, "₦200,000 per year");
-  assert.equal(result.fees.find((fee) => fee.label === "Agent fee").value, "₦10,490");
-  assert.equal(result.fees.find((fee) => fee.label === "Inspection fee").value, "₦2,622.50");
+  assert.equal(result.fees.find((fee) => fee.label === "Agent fee").value, "₦10,000");
+  assert.equal(result.fees.find((fee) => fee.label === "Inspection fee").value, "₦2,500");
   assert.equal(result.fees.find((fee) => fee.label === "Caution fee").value, "₦3,000");
   assert.equal(result.fees.some((fee) => fee.label.includes("commission")), false);
-  assert.equal(result.metaDescription, "Agent Fee: ₦10,490 | Inspection Fee: ₦2,622.50");
+  assert.equal(result.metaTitle, "Phones for Rent – ₦200,000");
+  assert.equal(result.metaDescription.includes("Auchi"), true);
+  assert.equal(result.metaDescription.includes("Agent Fee"), false);
+  assert.equal(result.metaDescription.includes("Inspection Fee"), false);
 });
 
-test("storefront property details show fee-inclusive amounts from public fee breakdowns", async () => {
+test("storefront property details show raw agent-entered fees and omit fees from share metadata", async () => {
   const { data } = loadShareModules(async (url, options = {}) => {
     if (options.method === "HEAD") return mediaHead();
     if (String(url).endsWith("/public/storefronts/freddie_shop/listings/apartment-deal")) {
@@ -665,9 +666,13 @@ test("storefront property details show fee-inclusive amounts from public fee bre
   });
   const result = await data.getStorefrontListing("freddie_shop", "apartment-deal", "property");
   assert.equal(result.status, "ok");
-  assert.equal(result.post.fees.find((fee) => fee.label === "Agent fee").value, "₦10,490");
-  assert.equal(result.post.fees.find((fee) => fee.label === "Inspection fee").value, "₦2,622.50");
+  assert.equal(result.post.fees.find((fee) => fee.label === "Agent fee").value, "₦10,000");
+  assert.equal(result.post.fees.find((fee) => fee.label === "Inspection fee").value, "₦2,500");
   assert.equal(result.post.fees.find((fee) => fee.label === "Caution fee").value, "₦3,000");
+  assert.equal(result.post.metaTitle, "Phones for Rent – ₦200,000");
+  assert.equal(result.post.metaDescription.includes("Auchi"), true);
+  assert.equal(result.post.metaDescription.includes("Agent Fee"), false);
+  assert.equal(result.post.metaDescription.includes("Inspection Fee"), false);
 });
 
 test("legacy property fees fall back when fee breakdowns are missing or inconsistent", async () => {
@@ -783,7 +788,7 @@ test("merchant share metadata never leaks the registered full name", async () =>
   assert.ok(noUser.metaTitle.includes("Kova Seller"));
 });
 
-test("property share metadata shows property type, price, and fees without agent name or platform branding", async () => {
+test("property share metadata shows property type, price, and location without fees, agent name, or platform branding", async () => {
   const { data } = loadShareModules(async (url, options = {}) => {
     if (options.method === "HEAD") return mediaHead();
     const raw = String(url);
@@ -816,7 +821,9 @@ test("property share metadata shows property type, price, and fees without agent
   const prop = await data.resolveShare("property", postId);
   assert.equal(prop.status, "ok");
   assert.equal(prop.metaTitle, "3-Bedroom Flat for Rent – ₦2,500,000");
-  assert.equal(prop.metaDescription, "Agent Fee: ₦250,000 | Inspection Fee: ₦5,000");
+  assert.equal(prop.metaDescription, "Asaba, Delta State · Spacious apartment with constant power and clean water.");
+  assert.equal(prop.metaDescription.includes("Agent Fee"), false);
+  assert.equal(prop.metaDescription.includes("Inspection Fee"), false);
   assert.equal(prop.image.alt, "3-Bedroom Flat for Rent");
   assert.equal(prop.metaTitle.includes("Michael"), false);
   assert.equal(prop.metaTitle.includes("Okafor"), false);
