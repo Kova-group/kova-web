@@ -8,7 +8,7 @@ import { ProfileLinkContextMenu } from "./ProfileLinkContextMenu";
 import { ProfileScrollTop } from "./ProfileScrollTop";
 import styles from "./Showroom.module.css";
 
-export function ShowroomShell({ children, backHref, backLabel = "Back to showroom", name, pendingBack = false, backIconOnly = false, searchPage = false, profilePage = false, profileAccountRole, profileUrl, headerContent }: {
+export function ShowroomShell({ children, backHref, backLabel = "Back to showroom", pendingBack = false, backIconOnly = false, searchPage = false, profilePage = false, profileAccountRole, profileUrl, headerContent }: {
   children: ReactNode;
   backHref?: string;
   backLabel?: string;
@@ -44,7 +44,7 @@ export function ShowroomShell({ children, backHref, backLabel = "Back to showroo
       </header> : null}
       <main id="main" className={styles.main}>{children}</main>
       <footer className={styles.footer}>
-        <span>{name || "Kova showroom"}</span>
+        <span>Kova Showroom</span>
         <Link href={site.url} className={styles.powered}>Powered by <img src="/brand/kova-logo-main.svg" alt="Kova" width="55" height="13" /></Link>
       </footer>
       {profilePage ? (
