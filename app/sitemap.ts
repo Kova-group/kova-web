@@ -8,7 +8,8 @@ export const dynamic = "force-static";
 // these are the dates the visible copy last changed, not the build date. Bump
 // the matching date whenever that page's content is edited.
 const homeUpdated = new Date("2026-10-29");
-const legalUpdated = new Date("2026-10-29");
+const privacyUpdated = new Date("2026-10-29");
+const termsUpdated = new Date("2026-12-28");
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
@@ -18,11 +19,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     {
       url: `${site.url}/privacy/`,
-      lastModified: legalUpdated,
+      lastModified: privacyUpdated,
     },
     {
       url: `${site.url}/terms/`,
-      lastModified: legalUpdated,
+      lastModified: termsUpdated,
     },
   ];
 }

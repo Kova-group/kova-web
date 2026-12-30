@@ -3911,21 +3911,30 @@ header[id] {
   color: var(--ink-soft);
 }
 
-.legal__body ul {
+.legal__body ul,
+.legal__body ol {
   display: grid;
   gap: 0.5rem;
   margin-top: 0.9rem;
 }
 
+.legal__body ol {
+  list-style: decimal;
+  padding-inline-start: 1.5rem;
+}
+
 .legal__body li {
   position: relative;
-  padding-left: 1.1rem;
   font-size: 0.88rem;
   line-height: 1.65;
   color: var(--ink-soft);
 }
 
-.legal__body li::before {
+.legal__body ul > li {
+  padding-left: 1.1rem;
+}
+
+.legal__body ul > li::before {
   content: "";
   position: absolute;
   top: 0.7em;
