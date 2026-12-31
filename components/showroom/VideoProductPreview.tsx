@@ -149,6 +149,11 @@ export function VideoProductPreview({ videoUrl, posterUrl = null, alt }: Preview
       {showVideoBuffering ? (
         <span className={styles.videoBufferingOverlay} aria-hidden="true" />
       ) : null}
+      {showShimmer || showVideoBuffering ? (
+        <span className={styles.mediaLoadingBadge} aria-hidden="true">
+          <span className={styles.mediaLoadingSpinner} />
+        </span>
+      ) : null}
 
       {activeImageSrc ? (
         <img

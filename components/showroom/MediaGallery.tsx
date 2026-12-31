@@ -35,6 +35,7 @@ function VideoGalleryThumb({ url }: { url: string }) {
 
   return (
     <span className={styles.thumbnailVideo}>
+      {!src ? <span className={`${styles.imageShimmer} ${styles.skeleton}`} aria-hidden="true" /> : null}
       {src ? <img src={src} alt="" loading="lazy" /> : null}
       <span className={styles.thumbnailPlayOverlay} aria-hidden="true">
         <Icon name="play" width="16" height="16" />
@@ -51,6 +52,7 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
   const [videoPosters, setVideoPosters] = useState<Record<string, string>>({});
   const [videoBuffering, setVideoBuffering] = useState(false);
   const [lightboxBuffering, setLightboxBuffering] = useState(false);
+  const [lightboxImageLoaded, setLightboxImageLoaded] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const expandButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -177,6 +179,11 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
         {selected?.type === "video" && videoBuffering && !pending && !unavailable ? (
           <div className={styles.videoBufferingOverlay} aria-hidden="true" />
         ) : null}
+        {(pending && !(selected?.type === "video" && cachedPoster)) || (selected?.type === "video" && videoBuffering && !unavailable) ? (
+          <div className={styles.mediaLoadingBadge} aria-hidden="true">
+            <span className={styles.mediaLoadingSpinner} />
+          </div>
+        ) : null}
         {unavailable ? (
           <div className={styles.galleryFallback} role="img" aria-label={`${title}: media unavailable`}>
             <img src="/brand/kova-logo-main.svg" alt="" width="115" height="28" />
@@ -246,7 +253,7 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
             onClick={() => setExpanded(true)}
             aria-label={`View full screen photo ${active + 1} of ${media.length}: ${title}`}
           >
-            <img data-capture-media ref={imageRef} key={selected.url} src={selected.url} alt={`${title}, photo ${active + 1}`} className={styles.heroMedia} decoding="async" fetchPriority="high" onLoad={(event) => markLoaded(selected.url, event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} onError={() => markFailed(selected.url)} />
+            <img data-capture-media ref={imageRef} key={selected.url} src={selected.url} alt={`${title}, photo ${active + 1}`} data-ready={!pending} className={styles.heroMedia} decoding="async" fetchPriority="high" onLoad={(event) => markLoaded(selected.url, event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} onError={() => markFailed(selected.url)} />
           </button>
         )}
       </div>
@@ -308,7 +315,14 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
               </div>
             ) : selected.type === "video" ? (
               <>
-                {lightboxBuffering ? <div className={styles.lightboxShimmer} aria-hidden="true" /> : null}
+                {lightboxBuffering ? (
+                  <>
+                    <div className={styles.lightboxShimmer} aria-hidden="true" />
+                    <div className={styles.mediaLoadingBadge} aria-hidden="true">
+                      <span className={styles.mediaLoadingSpinner} />
+                    </div>
+                  </>
+                ) : null}
                 <video
                   ref={lightboxVideoRef}
                   key={selected.url}
@@ -334,13 +348,22 @@ export function MediaGallery({ media, title }: { media: ListingMedia[]; title: s
                 />
               </>
             ) : (
-              <img
-                key={selected.url}
-                src={selected.url}
-                alt={`${title}, photo ${active + 1}`}
-                className={styles.lightboxMedia}
-                decoding="async"
-              />
+              <>
+                {lightboxImageLoaded !== selected.url ? (
+                  <div className={styles.mediaLoadingBadge} aria-hidden="true">
+                    <span className={styles.mediaLoadingSpinner} />
+                  </div>
+                ) : null}
+                <img
+                  key={selected.url}
+                  src={selected.url}
+                  alt={`${title}, photo ${active + 1}`}
+                  className={styles.lightboxMedia}
+                  decoding="async"
+                  onLoad={() => setLightboxImageLoaded(selected.url)}
+                  onError={() => markFailed(selected.url)}
+                />
+              </>
             )}
           </div>
 

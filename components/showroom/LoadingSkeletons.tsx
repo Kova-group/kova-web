@@ -146,7 +146,6 @@ function PostPageSkeleton({ property }: { property: boolean }) {
                 <div key={index}><Line size="short" /><Line /></div>
               ))}
             </div>}
-            <div className={styles.detailCapture}><div className={`${styles.loadingCapture} ${styles.skeleton}`} /></div>
             <div className={styles.appCompact}>
               <Line /><Line size="short" />
               <div className={`${styles.skeleton} ${styles.loadingButton}`} />

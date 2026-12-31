@@ -8,6 +8,8 @@ import { ShowroomShell } from "./ShowroomShell";
 import { CaptureButton } from "./CaptureButton";
 import styles from "./Showroom.module.css";
 
+const SHOW_CAPTURE_DETAILS = false;
+
 export function PostDetail({ post, from, basePath }: { post: ResolvedPostShare; from?: string; basePath?: "/" }) {
   const backHref = showroomReturnPath(from, post.merchantId, basePath) ?? (post.merchantId ? showroomPath(post.postType === "PROPERTY" ? "agent" : "seller", post.merchantId, undefined, basePath) : "/");
   const backLabel = backHref.includes("/search/") ? "Back to search" : backHref.includes("/category/") ? "Back to category" : post.merchantId ? "Back to showroom" : "Back to Kova";
@@ -36,7 +38,7 @@ export function PostDetail({ post, from, basePath }: { post: ResolvedPostShare; 
           {!isProduct && post.fees.length > 0 ? <section className={styles.detailSection}><h2>Fees at a glance</h2><dl className={`${styles.infoGrid} ${styles.feeGrid}`}>{post.fees.map((fee) => <div key={fee.label}><dt>{fee.label}</dt><dd>{fee.value}</dd></div>)}</dl></section> : null}
           {!isProduct && post.rentForTwo ? <p className={styles.twoYearRent}><span>Rent for two</span><strong>{post.rentForTwo}</strong></p> : null}
           {post.amenities.length > 0 ? <section className={styles.detailSection}><h2>Amenities</h2><ul className={styles.amenities}>{post.amenities.map((amenity, index) => <li key={`${amenity}-${index}`}>{amenity}</li>)}</ul></section> : null}
-          <div className={styles.detailCapture}><CaptureButton key={post.id} post={post} /></div>
+          {SHOW_CAPTURE_DETAILS ? <div className={styles.detailCapture}><CaptureButton key={post.id} post={post} /></div> : null}
           <AppHandoff
             appUrl={post.appUrl}
             compact

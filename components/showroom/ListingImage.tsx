@@ -24,7 +24,16 @@ export function ListingImage({ src, alt, avatar = false, initials = "K", eager =
     const ready = loadedSrc === src;
     return (
       <span className={`${styles.imageFrame} ${avatar ? styles.avatarFrame : ""}`} aria-busy={!ready}>
-        {!ready ? <span className={`${styles.imageShimmer} ${styles.skeleton}`} aria-hidden="true" /> : null}
+        {!ready ? (
+          <>
+            <span className={`${styles.imageShimmer} ${styles.skeleton}`} aria-hidden="true" />
+            {!avatar ? (
+              <span className={styles.mediaLoadingBadge} aria-hidden="true">
+                <span className={styles.mediaLoadingSpinner} />
+              </span>
+            ) : null}
+          </>
+        ) : null}
         <img
           ref={imageRef}
           src={src}
