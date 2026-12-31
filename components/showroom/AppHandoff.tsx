@@ -21,14 +21,14 @@ function getHandoffCopy(
   if (accountRole === "agent") {
     return {
       title: compact
-        ? "Chat with this agent or make payment on the Kova Market app."
+        ? "Chat with this agent and make payments on Kova Market app."
         : "Connect with this agent on the Kova Market app.",
       label: android ? "Open Kova app" : "Get the Kova app",
     };
   }
   return {
     title: compact
-      ? "Chat with this vendor or make payment for this product on the Kova Market app."
+      ? "Chat with this vendor and make payment on Kova app."
       : "Connect with this vendor on the Kova Market app.",
     label: "Open or Get Kova App",
   };
