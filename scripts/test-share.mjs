@@ -745,7 +745,7 @@ test("merchant share metadata never leaks the registered full name", async () =>
   assert.equal(withUsername.status, "ok");
   assert.equal(withUsername.handle, "@johnsmith");
   assert.equal(withUsername.metaTitle, "@johnsmith");
-  assert.equal(withUsername.metaDescription, "@johnsmith · 4 products");
+  assert.equal(withUsername.metaDescription, "4 products listed");
   assert.equal(withUsername.metaTitle.includes(fullName), false);
   assert.equal(withUsername.metaTitle.includes("John"), false);
   assert.equal(withUsername.metaTitle.includes("Smith"), false);
@@ -760,12 +760,27 @@ test("merchant share metadata never leaks the registered full name", async () =>
     lastname: "Smith",
     planName: "GOLD",
     category: "Phones & Accessories",
+    dealsCount: 3,
     postCount: 1,
     followersCount: 12,
   }));
   const followerProfile = await withFollowers.data.resolveShare("seller", merchantId);
   assert.equal(followerProfile.metaTitle, "@johnsmith");
-  assert.equal(followerProfile.metaDescription, "@johnsmith · 1 product · 12 followers");
+  assert.equal(followerProfile.metaDescription, "3 deals completed · 1 product listed · 12 followers");
+
+  const agentProfile = loadShareModules(async () => json({
+    username: "agent_mike",
+    firstname: "Michael",
+    lastname: "Okafor",
+    planName: "GOLD",
+    category: "Real Estate",
+    dealsCount: 1,
+    postCount: 5,
+    followersCount: 20,
+  }));
+  const agentResolved = await agentProfile.data.resolveShare("agent", merchantId);
+  assert.equal(agentResolved.metaTitle, "@agent_mike");
+  assert.equal(agentResolved.metaDescription, "1 deal completed · 5 property listings · 20 followers");
 
   const withoutUsername = loadShareModules(async () => json({
     firstname: "John Michael",

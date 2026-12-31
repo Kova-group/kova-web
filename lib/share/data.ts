@@ -1169,17 +1169,22 @@ async function buildMerchantShare(
   // cards must never expose a user's registered full name (displayName/first/last).
   const publicLabel = publicProfileLabel(handle, opts.appKind);
   const offerSummary = defaultOfferSummary(merchant.category, opts.appKind, merchant.bio);
+  const safeDealsCount = merchant.dealsCount !== null ? Math.max(0, Math.trunc(merchant.dealsCount)) : null;
   const safePostCount = merchant.postCount !== null ? Math.max(0, Math.trunc(merchant.postCount)) : null;
   const safeFollowerCount = merchant.followerCount !== null ? Math.max(0, Math.trunc(merchant.followerCount)) : null;
-  const itemNoun = opts.appKind === "agent" ? "listing" : "product";
+  const dealsLabel = safeDealsCount !== null
+    ? `${safeDealsCount} deal${safeDealsCount === 1 ? "" : "s"} completed`
+    : null;
   const countLabel = safePostCount !== null
-    ? `${safePostCount} ${itemNoun}${safePostCount === 1 ? "" : "s"}`
+    ? opts.appKind === "agent"
+      ? `${safePostCount} property listing${safePostCount === 1 ? "" : "s"}`
+      : `${safePostCount} product${safePostCount === 1 ? "" : "s"} listed`
     : null;
   const followersLabel = safeFollowerCount !== null
     ? `${safeFollowerCount} follower${safeFollowerCount === 1 ? "" : "s"}`
     : null;
   const metaTitle = publicLabel;
-  const metaDescription = [publicLabel, countLabel, followersLabel]
+  const metaDescription = [dealsLabel, countLabel, followersLabel]
     .filter((part): part is string => Boolean(part))
     .join(" · ");
 
